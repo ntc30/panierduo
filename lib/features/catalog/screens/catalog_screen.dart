@@ -480,6 +480,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
         .toList();
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('Articles'),
         bottom: TabBar(

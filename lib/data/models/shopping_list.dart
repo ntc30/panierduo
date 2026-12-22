@@ -62,6 +62,7 @@ class ShoppingList {
     this.status = ShoppingListStatus.active,
     this.scheduledDate,
     this.recurrence = ListRecurrence.none,
+    this.colorHex,
     required this.createdAt,
     this.completedAt,
   });
@@ -74,6 +75,7 @@ class ShoppingList {
   final ShoppingListStatus status;
   final DateTime? scheduledDate;
   final ListRecurrence recurrence;
+  final String? colorHex;
   final DateTime createdAt;
   final DateTime? completedAt;
 
@@ -97,6 +99,8 @@ class ShoppingList {
     DateTime? scheduledDate,
     bool clearScheduledDate = false,
     ListRecurrence? recurrence,
+    String? colorHex,
+    bool clearColorHex = false,
     DateTime? completedAt,
     bool clearCompletedAt = false,
   }) {
@@ -110,6 +114,7 @@ class ShoppingList {
       scheduledDate:
           clearScheduledDate ? null : (scheduledDate ?? this.scheduledDate),
       recurrence: recurrence ?? this.recurrence,
+      colorHex: clearColorHex ? null : (colorHex ?? this.colorHex),
       createdAt: createdAt,
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
     );
@@ -124,6 +129,7 @@ class ShoppingList {
         'status': status.name,
         'scheduled_date': formatDateForSql(scheduledDate),
         'recurrence': recurrence.name,
+        'color_hex': colorHex,
         'created_at': createdAt.toIso8601String(),
         'completed_at': completedAt?.toIso8601String(),
       };
@@ -146,6 +152,7 @@ class ShoppingList {
           (r) => r.name == json['recurrence'],
           orElse: () => ListRecurrence.none,
         ),
+        colorHex: json['color_hex'] as String?,
         createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ?? DateTime.now(),
         completedAt: json['completed_at'] != null
             ? DateTime.tryParse(json['completed_at'] as String)

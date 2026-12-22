@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/themed_background.dart';
 import '../../../data/models/household.dart';
 import '../../auth/state/auth_controller.dart';
+import '../../shell/appearance_controller.dart';
 import '../../shell/install_prompt_sheet.dart';
 import '../../shopping/state/shopping_controller.dart';
 import '../../shopping/widgets/member_badge.dart';
@@ -131,13 +133,16 @@ class HouseholdScreen extends ConsumerWidget {
     final state = ref.watch(shoppingControllerProvider);
     final controller = ref.read(shoppingControllerProvider.notifier);
     final auth = ref.watch(authControllerProvider);
+    final appearance = ref.watch(appearanceProvider);
+    final appearanceCtrl = ref.read(appearanceProvider.notifier);
     final cs = Theme.of(context).colorScheme;
     final household = state.snapshot.household;
     final currentUser = state.currentUser;
     final entitlements = currentUser.entitlements;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Foyer & Compte')),
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(title: const Text('Mon compte')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
@@ -180,6 +185,155 @@ class HouseholdScreen extends ConsumerWidget {
                   tooltip: 'Se déconnecter',
                   icon: const Icon(Icons.logout_rounded, size: 20),
                   onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Carte Apparence : Mode sombre/clair + 6 thèmes + 6 arrière-plans
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: cs.outline.withValues(alpha: 0.75)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.palette_outlined, color: cs.primary, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Apparence & thèmes',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                    Switch.adaptive(
+                      value: state.snapshot.isDarkMode,
+                      onChanged: (_) => controller.toggleThemeMode(),
+                    ),
+                  ],
+                ),
+                Text(
+                  state.snapshot.isDarkMode
+                      ? 'Mode sombre activé'
+                      : 'Mode clair activé',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(fontSize: 12),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'COULEUR DU THÈME (6)',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    color: cs.onSurface.withValues(alpha: 0.5),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: AppThemePalette.values.map((palette) {
+                    final selected = appearance.palette == palette;
+                    final swatch = state.snapshot.isDarkMode
+                        ? palette.primaryDark
+                        : palette.primaryLight;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => appearanceCtrl.setPalette(palette),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? swatch.withValues(alpha: 0.16)
+                              : cs.surfaceContainer,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: selected
+                                ? swatch
+                                : cs.outline.withValues(alpha: 0.5),
+                            width: selected ? 1.6 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 16,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: swatch,
+                                shape: BoxShape.circle,
+                              ),
+                              child: selected
+                                  ? Icon(
+                                      Icons.check_rounded,
+                                      size: 11,
+                                      color: swatch.computeLuminance() > 0.55
+                                          ? Colors.black87
+                                          : Colors.white,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              palette.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: selected ? swatch : cs.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'ARRIÈRE-PLAN DESIGN',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    color: cs.onSurface.withValues(alpha: 0.5),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                GridView.count(
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 1.05,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: AppBackgroundStyle.values
+                      .map(
+                        (bg) => BackgroundPreviewTile(
+                          style: bg,
+                          selected: appearance.background == bg,
+                          onTap: () => appearanceCtrl.setBackground(bg),
+                        ),
+                      )
+                      .toList(),
                 ),
               ],
             ),

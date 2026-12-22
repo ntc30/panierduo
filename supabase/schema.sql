@@ -106,6 +106,7 @@ create table if not exists public.shopping_lists (
   visibility public.shopping_list_visibility not null default 'household',
   name text not null check (char_length(trim(name)) > 0),
   status public.shopping_list_status not null default 'active',
+  color_hex text check (color_hex is null or color_hex ~ '^#[0-9A-Fa-f]{6}$'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   completed_at timestamptz,
@@ -494,6 +495,24 @@ create policy "items_delete" on public.shopping_list_items
 -- PLAN_LIMITS
 create policy "plan_limits_read" on public.plan_limits
   for select to anon, authenticated using (true);
+
+-- DEVICE_PUSH_TOKENS (FCM HTTP v1 pour notifications push fermées)
+create table if not exists public.device_push_tokens (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users (id) on delete cascade,
+  household_id uuid references public.households (id) on delete cascade,
+  token text not null unique,
+  platform text not null check (platform in ('android', 'ios', 'web')),
+  updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_device_push_tokens_user on public.device_push_tokens (user_id);
+create index if not exists idx_device_push_tokens_household on public.device_push_tokens (household_id);
+alter table public.device_push_tokens enable row level security;
+create policy "dpt_select_self" on public.device_push_tokens for select to authenticated using (user_id = (select auth.uid()));
+create policy "dpt_insert_self" on public.device_push_tokens for insert to authenticated with check (user_id = (select auth.uid()) and (household_id is null or public.is_household_member(household_id)));
+create policy "dpt_update_self" on public.device_push_tokens for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and (household_id is null or public.is_household_member(household_id)));
+create policy "dpt_delete_self" on public.device_push_tokens for delete to authenticated using (user_id = (select auth.uid()));
 
 -- =============================================================================
 -- 6. REALTIME

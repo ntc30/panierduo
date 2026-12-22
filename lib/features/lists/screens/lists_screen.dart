@@ -30,10 +30,11 @@ class ListsScreen extends ConsumerWidget {
       builder: (_) => NewListSheet(
         favorites: state.favoriteProducts,
         mostPurchased: state.mostPurchasedProducts,
-        onCreate: ({required name, required visibility, required preselectedProducts}) {
+        onCreate: ({required name, required visibility, colorHex, required preselectedProducts}) {
           final id = controller.createList(
             name: name,
             visibility: visibility,
+            colorHex: colorHex,
             preselectedProducts: preselectedProducts,
           );
           if (id != null) {
@@ -128,10 +129,59 @@ class ListsScreen extends ConsumerWidget {
                         IconButton(
                           tooltip: 'Retirer la date',
                           onPressed: () => controller.scheduleList(current.id, null),
-                          icon: const Icon(Icons.close_rounded),
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.danger,
+                          ),
                         ),
                       ],
                     ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Couleur de la liste',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: AppColors.listPalette.map((hex) {
+                      final c = AppColors.fromHex(hex);
+                      final selected =
+                          current.colorHex?.toUpperCase() == hex.toUpperCase();
+                      return GestureDetector(
+                        onTap: () => controller.updateListColor(current.id, hex),
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: c,
+                            shape: BoxShape.circle,
+                            border: selected
+                                ? Border.all(
+                                    color: Theme.of(ctx).colorScheme.onSurface,
+                                    width: 2.5,
+                                  )
+                                : Border.all(
+                                    color: Colors.black.withValues(alpha: 0.12),
+                                  ),
+                          ),
+                          child: selected
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  size: 14,
+                                  color: c.computeLuminance() > 0.55
+                                      ? Colors.black87
+                                      : Colors.white,
+                                )
+                              : null,
+                        ),
+                      );
+                    }).toList(),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -239,6 +289,7 @@ class ListsScreen extends ConsumerWidget {
         !state.isCloudSynced || list.ownerId == currentUserId;
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('Mes listes'),
         actions: [
@@ -365,6 +416,9 @@ class _ListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final progress = itemsCount == 0 ? 0.0 : checkedCount / itemsCount;
+    final accent = list.colorHex != null
+        ? AppColors.fromHex(list.colorHex!, fallback: cs.primary)
+        : cs.primary;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -373,8 +427,12 @@ class _ListCard extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(
-            color: isSelected ? cs.primary : cs.outline.withValues(alpha: 0.75),
-            width: isSelected ? 1.6 : 1,
+            color: isSelected
+                ? accent
+                : (list.colorHex != null
+                    ? accent.withValues(alpha: 0.4)
+                    : cs.outline.withValues(alpha: 0.75)),
+            width: isSelected ? 1.8 : 1,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -390,9 +448,11 @@ class _ListCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: list.isShared
-                            ? cs.primaryContainer
-                            : cs.surfaceContainer,
+                        color: list.colorHex != null
+                            ? accent.withValues(alpha: 0.18)
+                            : (list.isShared
+                                ? cs.primaryContainer
+                                : cs.surfaceContainer),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
@@ -400,9 +460,11 @@ class _ListCard extends StatelessWidget {
                             ? Icons.group_rounded
                             : Icons.lock_outline_rounded,
                         size: 18,
-                        color: list.isShared
-                            ? cs.primary
-                            : cs.onSurface.withValues(alpha: 0.7),
+                        color: list.colorHex != null
+                            ? accent
+                            : (list.isShared
+                                ? cs.primary
+                                : cs.onSurface.withValues(alpha: 0.7)),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -500,7 +562,7 @@ class _ListCard extends StatelessWidget {
                     minHeight: 5,
                     backgroundColor: cs.outline.withValues(alpha: 0.4),
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      list.isArchived ? AppColors.darkTextMuted : cs.primary,
+                      list.isArchived ? AppColors.darkTextMuted : accent,
                     ),
                   ),
                 ),

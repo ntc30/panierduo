@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/theme/themed_background.dart';
 import 'features/auth/screens/auth_screen.dart';
 import 'features/auth/screens/household_onboarding_screen.dart';
 import 'features/auth/state/auth_controller.dart';
+import 'features/shell/appearance_controller.dart';
 import 'features/shell/home_shell.dart';
 import 'features/shopping/state/shopping_controller.dart';
 
@@ -16,6 +18,7 @@ class PanierDuoApp extends ConsumerWidget {
     final isDarkMode = ref.watch(
       shoppingControllerProvider.select((s) => s.snapshot.isDarkMode),
     );
+    final appearance = ref.watch(appearanceProvider);
     final auth = ref.watch(authControllerProvider);
 
     Widget home;
@@ -34,10 +37,13 @@ class PanierDuoApp extends ConsumerWidget {
     return MaterialApp(
       title: 'PanierDuo',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.light(appearance.palette),
+      darkTheme: AppTheme.dark(appearance.palette),
       themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
-      home: home,
+      home: ThemedBackground(
+        style: appearance.background,
+        child: home,
+      ),
     );
   }
 }

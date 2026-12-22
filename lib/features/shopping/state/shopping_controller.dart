@@ -1307,6 +1307,7 @@ class ShoppingController extends Notifier<ShoppingState> {
   String? createList({
     required String name,
     required ShoppingListVisibility visibility,
+    String? colorHex,
     List<Product> preselectedProducts = const [],
   }) {
     final trimmed = name.trim();
@@ -1328,6 +1329,7 @@ class ShoppingController extends Notifier<ShoppingState> {
       visibility: visibility,
       name: trimmed,
       status: ShoppingListStatus.active,
+      colorHex: colorHex?.toUpperCase(),
       createdAt: now,
     );
 
@@ -1364,6 +1366,26 @@ class ShoppingController extends Notifier<ShoppingState> {
       }));
     }
     return newId;
+  }
+
+  void updateListColor(String listId, String? colorHex) {
+    ShoppingList? updatedList;
+    final cleanHex = (colorHex != null && colorHex.trim().isNotEmpty)
+        ? colorHex.trim().toUpperCase()
+        : null;
+    final lists = state.snapshot.lists.map((l) {
+      if (l.id != listId) return l;
+      updatedList = cleanHex == null
+          ? l.copyWith(clearColorHex: true)
+          : l.copyWith(colorHex: cleanHex);
+      return updatedList!;
+    }).toList();
+    if (updatedList == null) return;
+    unawaited(AppHaptics.light());
+    _commit(state.snapshot.copyWith(lists: lists));
+    if (_cloud != null && updatedList != null) {
+      unawaited(_cloud!.upsertList(updatedList!));
+    }
   }
 
   void toggleArchiveList(String listId) {

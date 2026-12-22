@@ -110,10 +110,11 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       builder: (_) => NewListSheet(
         favorites: state.favoriteProducts,
         mostPurchased: state.mostPurchasedProducts,
-        onCreate: ({required name, required visibility, required preselectedProducts}) {
+        onCreate: ({required name, required visibility, colorHex, required preselectedProducts}) {
           final id = controller.createList(
             name: name,
             visibility: visibility,
+            colorHex: colorHex,
             preselectedProducts: preselectedProducts,
           );
           if (id == null && context.mounted) {
@@ -291,33 +292,38 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
               ),
             ),
 
-            // CARTE HERO avec anneau de progression & avatars du foyer
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      cs.primaryContainer.withValues(alpha: 0.72),
-                      cs.surface,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: cs.primary.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    // Anneau de progression animé
-                    _ProgressRing(
-                      progress: state.activeProgress,
-                      color: cs.primary,
-                      trackColor: cs.outline.withValues(alpha: 0.85),
-                      size: 56,
+            // CARTE HERO avec anneau de progression, couleur de liste & avatars du foyer
+            Builder(
+              builder: (context) {
+                final accent = list?.colorHex != null
+                    ? AppColors.fromHex(list!.colorHex!, fallback: cs.primary)
+                    : cs.primary;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          accent.withValues(alpha: 0.22),
+                          cs.surface,
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        // Anneau de progression animé
+                        _ProgressRing(
+                          progress: state.activeProgress,
+                          color: accent,
+                          trackColor: cs.outline.withValues(alpha: 0.85),
+                          size: 56,
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -422,7 +428,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: cs.primary.withValues(alpha: 0.16),
+                                      color: accent.withValues(alpha: 0.16),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
@@ -430,7 +436,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w800,
-                                        color: cs.primary,
+                                        color: accent,
                                       ),
                                     ),
                                   ),
@@ -451,6 +457,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                   ],
                 ),
               ),
+            );
+              },
             ),
 
             // Bandeau "À valider" pour les ajouts faits par un profil Enfant

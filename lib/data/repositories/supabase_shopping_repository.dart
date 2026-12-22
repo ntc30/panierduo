@@ -459,6 +459,7 @@ class SupabaseSyncService {
         'status': list.status.name,
         'scheduled_date': ShoppingList.formatDateForSql(list.scheduledDate),
         'recurrence': list.recurrence.name,
+        'color_hex': list.colorHex,
         'completed_at': list.completedAt?.toIso8601String(),
       });
     } catch (e) {
@@ -512,6 +513,15 @@ class SupabaseSyncService {
         'list_id': notif.listId,
         'read_by': notif.readBy,
       });
+      unawaited(
+        sendPushToHousehold(
+          householdId: notif.householdId,
+          actorUserId: notif.actorUserId ?? '',
+          title: notif.title,
+          body: notif.body,
+          listId: notif.listId,
+        ),
+      );
     } catch (e) {
       debugPrint('Supabase insertNotification error: $e');
     }
@@ -546,6 +556,53 @@ class SupabaseSyncService {
           .eq('household_id', householdId);
     } catch (e) {
       debugPrint('Supabase clearAllNotifications error: $e');
+    }
+  }
+
+  /// Enregistre un jeton FCM (Android / iOS / Web) pour les notifications push fermées.
+  Future<void> upsertPushToken({
+    required String householdId,
+    required String token,
+    required String platform,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null || token.trim().isEmpty) return;
+    try {
+      await _client.from('device_push_tokens').upsert(
+        {
+          'user_id': user.id,
+          'household_id': householdId,
+          'token': token.trim(),
+          'platform': platform,
+        },
+        onConflict: 'token',
+      );
+    } catch (e) {
+      debugPrint('Supabase upsertPushToken error: $e');
+    }
+  }
+
+  /// Déclenche l'envoi FCM HTTP v1 aux autres appareils du foyer via Edge Function.
+  Future<void> sendPushToHousehold({
+    required String householdId,
+    required String actorUserId,
+    required String title,
+    String? body,
+    String? listId,
+  }) async {
+    try {
+      await _client.functions.invoke(
+        'send-push-notification',
+        body: {
+          'household_id': householdId,
+          'actor_user_id': actorUserId,
+          'title': title,
+          'body': body ?? '',
+          'list_id': listId ?? '',
+        },
+      );
+    } catch (e) {
+      debugPrint('Supabase sendPushToHousehold error: $e');
     }
   }
 

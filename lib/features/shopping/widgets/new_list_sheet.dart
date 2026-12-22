@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_units.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../data/models/product.dart';
 import '../../../data/models/shopping_list.dart';
 
@@ -19,6 +20,7 @@ class NewListSheet extends StatefulWidget {
   final void Function({
     required String name,
     required ShoppingListVisibility visibility,
+    String? colorHex,
     required List<Product> preselectedProducts,
   }) onCreate;
 
@@ -29,6 +31,7 @@ class NewListSheet extends StatefulWidget {
 class _NewListSheetState extends State<NewListSheet> {
   final _nameCtrl = TextEditingController();
   ShoppingListVisibility _visibility = ShoppingListVisibility.household;
+  String? _selectedColorHex = AppColors.listPalette.first;
   final Set<String> _selectedIds = {};
 
   @override
@@ -82,6 +85,49 @@ class _NewListSheetState extends State<NewListSheet> {
               ],
               selected: {_visibility},
               onSelectionChanged: (sel) => setState(() => _visibility = sel.first),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Couleur de la liste',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontSize: 13.5),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: AppColors.listPalette.map((hex) {
+                final c = AppColors.fromHex(hex);
+                final selected = _selectedColorHex == hex;
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedColorHex = hex),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: c,
+                      shape: BoxShape.circle,
+                      border: selected
+                          ? Border.all(color: cs.onSurface, width: 2.5)
+                          : Border.all(
+                              color: Colors.black.withValues(alpha: 0.12),
+                            ),
+                    ),
+                    child: selected
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 15,
+                            color: c.computeLuminance() > 0.55
+                                ? Colors.black87
+                                : Colors.white,
+                          )
+                        : null,
+                  ),
+                );
+              }).toList(),
             ),
             const SizedBox(height: 18),
             Row(
@@ -165,6 +211,7 @@ class _NewListSheetState extends State<NewListSheet> {
                   widget.onCreate(
                     name: name,
                     visibility: _visibility,
+                    colorHex: _selectedColorHex,
                     preselectedProducts: unique.values.toList(),
                   );
                   Navigator.pop(context);

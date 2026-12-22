@@ -6,22 +6,22 @@ import 'app_colors.dart';
 class AppTheme {
   AppTheme._();
 
-  static ThemeData get dark {
-    final colorScheme = const ColorScheme.dark(
-      primary: AppColors.primary,
-      onPrimary: Color(0xFF042117),
-      primaryContainer: AppColors.primarySoftDark,
-      onPrimaryContainer: Color(0xFF6EE7B7),
-      secondary: Color(0xFF38BDF8),
-      onSecondary: Color(0xFF04202E),
+  static ThemeData dark([AppThemePalette palette = AppThemePalette.emerald]) {
+    final colorScheme = ColorScheme.dark(
+      primary: palette.primaryDark,
+      onPrimary: palette.onPrimaryDark,
+      primaryContainer: palette.primaryContainerDark,
+      onPrimaryContainer: palette.onPrimaryContainerDark,
+      secondary: palette.secondaryDark,
+      onSecondary: const Color(0xFF04202E),
       surface: AppColors.darkSurface,
       onSurface: AppColors.darkText,
       surfaceContainerLowest: AppColors.darkBg,
       surfaceContainerLow: AppColors.darkSurface,
       surfaceContainer: AppColors.darkSurfaceElevated,
-      surfaceContainerHigh: Color(0xFF212B3B),
+      surfaceContainerHigh: const Color(0xFF212B3B),
       outline: AppColors.darkBorder,
-      outlineVariant: Color(0xFF1E2837),
+      outlineVariant: const Color(0xFF1E2837),
       error: AppColors.danger,
       onError: Colors.white,
     );
@@ -37,22 +37,22 @@ class AppTheme {
     );
   }
 
-  static ThemeData get light {
-    final colorScheme = const ColorScheme.light(
-      primary: AppColors.primaryDark,
+  static ThemeData light([AppThemePalette palette = AppThemePalette.emerald]) {
+    final colorScheme = ColorScheme.light(
+      primary: palette.primaryLight,
       onPrimary: Colors.white,
-      primaryContainer: AppColors.primarySoftLight,
-      onPrimaryContainer: Color(0xFF065F46),
-      secondary: Color(0xFF0284C7),
+      primaryContainer: palette.primaryContainerLight,
+      onPrimaryContainer: palette.onPrimaryContainerLight,
+      secondary: palette.secondaryLight,
       onSecondary: Colors.white,
       surface: AppColors.lightSurface,
       onSurface: AppColors.lightText,
       surfaceContainerLowest: AppColors.lightBg,
       surfaceContainerLow: AppColors.lightSurface,
       surfaceContainer: AppColors.lightSurfaceElevated,
-      surfaceContainerHigh: Color(0xFFE5EAF0),
+      surfaceContainerHigh: const Color(0xFFE5EAF0),
       outline: AppColors.lightBorder,
-      outlineVariant: Color(0xFFEDF2F7),
+      outlineVariant: const Color(0xFFEDF2F7),
       error: AppColors.danger,
       onError: Colors.white,
     );
@@ -85,7 +85,7 @@ class AppTheme {
       scaffoldBackgroundColor: scaffoldBg,
       splashFactory: InkSparkle.splashFactory,
       appBarTheme: AppBarTheme(
-        backgroundColor: scaffoldBg,
+        backgroundColor: Colors.transparent,
         foregroundColor: text,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -111,7 +111,8 @@ class AppTheme {
         filled: true,
         fillColor: surface,
         hintStyle: TextStyle(color: textMuted, fontWeight: FontWeight.w400),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: border),
@@ -130,7 +131,8 @@ class AppTheme {
         selectedColor: colorScheme.primaryContainer,
         side: BorderSide(color: border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        labelStyle: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w500),
+        labelStyle:
+            TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w500),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       ),
       bottomSheetTheme: BottomSheetThemeData(
@@ -165,12 +167,16 @@ class AppTheme {
       ),
       dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
       textTheme: TextTheme(
-        headlineSmall: TextStyle(color: text, fontWeight: FontWeight.w800, letterSpacing: -0.5),
-        titleLarge: TextStyle(color: text, fontWeight: FontWeight.w700, letterSpacing: -0.3),
-        titleMedium: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 15.5),
+        headlineSmall: TextStyle(
+            color: text, fontWeight: FontWeight.w800, letterSpacing: -0.5),
+        titleLarge: TextStyle(
+            color: text, fontWeight: FontWeight.w700, letterSpacing: -0.3),
+        titleMedium:
+            TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 15.5),
         bodyLarge: TextStyle(color: text, fontSize: 15),
         bodyMedium: TextStyle(color: textMuted, fontSize: 13.5),
-        labelSmall: TextStyle(color: textMuted, fontSize: 11.5, fontWeight: FontWeight.w600),
+        labelSmall: TextStyle(
+            color: textMuted, fontSize: 11.5, fontWeight: FontWeight.w600),
       ),
     );
   }

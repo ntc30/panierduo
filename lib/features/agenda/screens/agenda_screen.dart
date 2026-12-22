@@ -173,6 +173,52 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
+                    'Couleur de la liste',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: AppColors.listPalette.map((hex) {
+                      final c = AppColors.fromHex(hex);
+                      final selected =
+                          current.colorHex?.toUpperCase() == hex.toUpperCase();
+                      return GestureDetector(
+                        onTap: () => controller.updateListColor(current.id, hex),
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: c,
+                            shape: BoxShape.circle,
+                            border: selected
+                                ? Border.all(
+                                    color: Theme.of(ctx).colorScheme.onSurface,
+                                    width: 2.5,
+                                  )
+                                : Border.all(
+                                    color: Colors.black.withValues(alpha: 0.12),
+                                  ),
+                          ),
+                          child: selected
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  size: 14,
+                                  color: c.computeLuminance() > 0.55
+                                      ? Colors.black87
+                                      : Colors.white,
+                                )
+                              : null,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
                     'Récurrence',
                     style: Theme.of(context)
                         .textTheme
@@ -357,6 +403,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
     final today = DateTime.now();
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('Agenda'),
         actions: [
@@ -451,13 +498,17 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (context, index) {
                       final l = activeLists[index];
-                      final chip = Chip(
+                  final chipColor = l.colorHex != null
+                      ? AppColors.fromHex(l.colorHex!, fallback: cs.primary)
+                      : cs.primary;
+                  final chip = Chip(
+                        side: BorderSide(color: chipColor.withValues(alpha: 0.55)),
                         avatar: Icon(
                           l.isRecurring
                               ? Icons.repeat_rounded
-                              : Icons.drag_indicator_rounded,
-                          size: 16,
-                          color: l.isRecurring ? cs.primary : null,
+                              : Icons.circle,
+                          size: l.isRecurring ? 16 : 11,
+                          color: chipColor,
                         ),
                         label: Text(
                           l.name,
@@ -897,13 +948,15 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              for (final _ in dayLists.take(3))
+                              for (final dl in dayLists.take(3))
                                 Container(
                                   width: 5,
                                   height: 5,
                                   margin: const EdgeInsets.symmetric(horizontal: 1.5),
                                   decoration: BoxDecoration(
-                                    color: cs.primary,
+                                    color: dl.colorHex != null
+                                        ? AppColors.fromHex(dl.colorHex!, fallback: cs.primary)
+                                        : cs.primary,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
