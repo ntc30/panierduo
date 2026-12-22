@@ -1,0 +1,139 @@
+enum ItemApprovalStatus { approved, pending, rejected }
+
+class ShoppingListItem {
+  const ShoppingListItem({
+    required this.id,
+    required this.listId,
+    this.productId,
+    required this.name,
+    required this.categoryId,
+    this.quantity = 1,
+    this.unit = 'pièce',
+    this.brand,
+    this.unitPrice,
+    this.note,
+    required this.addedByUserId,
+    this.isChecked = false,
+    this.checkedByUserId,
+    this.checkedAt,
+    this.approvalStatus = ItemApprovalStatus.approved,
+    this.approvedByUserId,
+    this.approvedAt,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String listId;
+  final String? productId;
+  final String name;
+  final String categoryId;
+  final double quantity;
+  final String unit;
+  final String? brand;
+  final double? unitPrice;
+  final String? note;
+  final String addedByUserId;
+  final bool isChecked;
+  final String? checkedByUserId;
+  final DateTime? checkedAt;
+  final ItemApprovalStatus approvalStatus;
+  final String? approvedByUserId;
+  final DateTime? approvedAt;
+  final DateTime createdAt;
+
+  bool get isApproved => approvalStatus == ItemApprovalStatus.approved;
+  bool get isPending => approvalStatus == ItemApprovalStatus.pending;
+  bool get isRejected => approvalStatus == ItemApprovalStatus.rejected;
+
+  ShoppingListItem copyWith({
+    String? productId,
+    String? name,
+    String? categoryId,
+    double? quantity,
+    String? unit,
+    String? brand,
+    bool clearBrand = false,
+    double? unitPrice,
+    bool clearPrice = false,
+    String? note,
+    bool clearNote = false,
+    String? addedByUserId,
+    bool? isChecked,
+    String? checkedByUserId,
+    DateTime? checkedAt,
+    bool clearChecked = false,
+    ItemApprovalStatus? approvalStatus,
+    String? approvedByUserId,
+    DateTime? approvedAt,
+  }) {
+    return ShoppingListItem(
+      id: id,
+      listId: listId,
+      productId: productId ?? this.productId,
+      name: name ?? this.name,
+      categoryId: categoryId ?? this.categoryId,
+      quantity: quantity ?? this.quantity,
+      unit: unit ?? this.unit,
+      brand: clearBrand ? null : (brand ?? this.brand),
+      unitPrice: clearPrice ? null : (unitPrice ?? this.unitPrice),
+      note: clearNote ? null : (note ?? this.note),
+      addedByUserId: addedByUserId ?? this.addedByUserId,
+      isChecked: isChecked ?? this.isChecked,
+      checkedByUserId: clearChecked ? null : (checkedByUserId ?? this.checkedByUserId),
+      checkedAt: clearChecked ? null : (checkedAt ?? this.checkedAt),
+      approvalStatus: approvalStatus ?? this.approvalStatus,
+      approvedByUserId: approvedByUserId ?? this.approvedByUserId,
+      approvedAt: approvedAt ?? this.approvedAt,
+      createdAt: createdAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'list_id': listId,
+        'product_id': productId,
+        'name': name,
+        'category_id': categoryId,
+        'quantity': quantity,
+        'unit': unit,
+        'brand': brand,
+        'unit_price': unitPrice,
+        'note': note,
+        'added_by_user_id': addedByUserId,
+        'is_checked': isChecked,
+        'checked_by_user_id': checkedByUserId,
+        'checked_at': checkedAt?.toIso8601String(),
+        'approval_status': approvalStatus.name,
+        'approved_by_user_id': approvedByUserId,
+        'approved_at': approvedAt?.toIso8601String(),
+        'created_at': createdAt.toIso8601String(),
+      };
+
+  factory ShoppingListItem.fromJson(Map<String, dynamic> json) => ShoppingListItem(
+        id: json['id'] as String,
+        listId: json['list_id'] as String,
+        productId: json['product_id'] as String?,
+        name: json['name'] as String,
+        categoryId: json['category_id'] as String? ?? 'cat_pantry',
+        quantity: (json['quantity'] as num?)?.toDouble() ?? 1,
+        unit: json['unit'] as String? ?? 'pièce',
+        brand: json['brand'] as String?,
+        unitPrice: (json['unit_price'] as num?)?.toDouble(),
+        note: json['note'] as String?,
+        addedByUserId: json['added_by_user_id'] as String? ?? 'user_camille',
+        isChecked: json['is_checked'] as bool? ?? false,
+        checkedByUserId: json['checked_by_user_id'] as String?,
+        checkedAt: json['checked_at'] != null
+            ? DateTime.tryParse(json['checked_at'] as String)
+            : null,
+        approvalStatus: ItemApprovalStatus.values.firstWhere(
+          (s) => s.name == json['approval_status'],
+          orElse: () => ItemApprovalStatus.approved,
+        ),
+        approvedByUserId: json['approved_by_user_id'] as String?,
+        approvedAt: json['approved_at'] != null
+            ? DateTime.tryParse(json['approved_at'] as String)
+            : null,
+        createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ?? DateTime.now(),
+      );
+}

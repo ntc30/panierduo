@@ -1,0 +1,112 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../agenda/screens/agenda_screen.dart';
+import '../catalog/screens/catalog_screen.dart';
+import '../household/screens/household_screen.dart';
+import '../lists/screens/lists_screen.dart';
+import '../shopping/screens/shopping_list_screen.dart';
+import '../shopping/state/shopping_controller.dart';
+import 'install_prompt_sheet.dart';
+
+class HomeShell extends ConsumerStatefulWidget {
+  const HomeShell({super.key});
+
+  @override
+  ConsumerState<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends ConsumerState<HomeShell> {
+  int _currentIndex = 0;
+  bool _checkedInstallPrompt = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowInstallPrompt());
+  }
+
+  Future<void> _maybeShowInstallPrompt() async {
+    if (_checkedInstallPrompt) return;
+    _checkedInstallPrompt = true;
+    final shouldShow = await InstallPromptSheet.shouldAutoShow();
+    if (!shouldShow || !mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const InstallPromptSheet(isFirstLaunch: true),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<String?>(
+      shoppingControllerProvider.select((s) => s.lastSyncEvent),
+      (prev, next) {
+        if (next != null && next.isNotEmpty && mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(next),
+                behavior: SnackBarBehavior.floating,
+                duration: const Duration(milliseconds: 2200),
+              ),
+            );
+          ref.read(shoppingControllerProvider.notifier).clearSyncEvent();
+        }
+      },
+    );
+
+    final pages = [
+      const ShoppingListScreen(),
+      ListsScreen(onListSelected: () => setState(() => _currentIndex = 0)),
+      AgendaScreen(onOpenList: () => setState(() => _currentIndex = 0)),
+      const CatalogScreen(),
+      const HouseholdScreen(),
+    ];
+
+    return Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: IndexedStack(
+            index: _currentIndex,
+            children: pages,
+          ),
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentIndex,
+        onDestinationSelected: (i) => setState(() => _currentIndex = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.shopping_cart_outlined),
+            selectedIcon: Icon(Icons.shopping_cart_rounded),
+            label: 'Courses',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.list_alt_outlined),
+            selectedIcon: Icon(Icons.list_alt_rounded),
+            label: 'Listes',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month_rounded),
+            label: 'Agenda',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2_rounded),
+            label: 'Articles',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.group_outlined),
+            selectedIcon: Icon(Icons.group_rounded),
+            label: 'Foyer',
+          ),
+        ],
+      ),
+    );
+  }
+}

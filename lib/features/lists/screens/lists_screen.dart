@@ -1,0 +1,514 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/platform/calendar_export.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../data/models/shopping_list.dart';
+import '../../shopping/state/shopping_controller.dart';
+import '../../shopping/widgets/new_list_sheet.dart';
+import '../../shopping/widgets/pdf_export_sheet.dart';
+
+class ListsScreen extends ConsumerWidget {
+  const ListsScreen({super.key, required this.onListSelected});
+
+  final VoidCallback onListSelected;
+
+  static const _months = [
+    'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+    'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+  ];
+
+  String _formatDate(DateTime d) => '${d.day} ${_months[d.month - 1]}';
+
+  void _openNewList(BuildContext context, WidgetRef ref) {
+    final state = ref.read(shoppingControllerProvider);
+    final controller = ref.read(shoppingControllerProvider.notifier);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => NewListSheet(
+        favorites: state.favoriteProducts,
+        mostPurchased: state.mostPurchasedProducts,
+        onCreate: ({required name, required visibility, required preselectedProducts}) {
+          final id = controller.createList(
+            name: name,
+            visibility: visibility,
+            preselectedProducts: preselectedProducts,
+          );
+          if (id != null) {
+            onListSelected();
+          } else if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Limite de 3 listes actives atteinte (plan Free).'),
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  Future<bool> _confirmDelete(BuildContext context, ShoppingList list) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer la liste ?'),
+        content: Text(
+          'La liste « ${list.name} » et tous ses articles seront supprimés définitivement.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    return result == true;
+  }
+
+  void _openScheduleSheet(BuildContext context, WidgetRef ref, ShoppingList list) {
+    final controller = ref.read(shoppingControllerProvider.notifier);
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final current = sheetRef
+              .watch(shoppingControllerProvider)
+              .snapshot
+              .lists
+              .firstWhere((l) => l.id == list.id, orElse: () => list);
+          return SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Planifier « ${current.name} »',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: current.scheduledDate ?? DateTime.now(),
+                              firstDate:
+                                  DateTime.now().subtract(const Duration(days: 30)),
+                              lastDate:
+                                  DateTime.now().add(const Duration(days: 365)),
+                            );
+                            if (picked != null) {
+                              controller.scheduleList(current.id, picked);
+                            }
+                          },
+                          icon: const Icon(Icons.calendar_today_rounded, size: 17),
+                          label: Text(
+                            current.scheduledDate != null
+                                ? 'Date : ${_formatDate(current.scheduledDate!)}'
+                                : 'Choisir une date',
+                          ),
+                        ),
+                      ),
+                      if (current.scheduledDate != null) ...[
+                        const SizedBox(width: 8),
+                        IconButton(
+                          tooltip: 'Retirer la date',
+                          onPressed: () => controller.scheduleList(current.id, null),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Récurrence',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: ListRecurrence.values.map((rec) {
+                      return ChoiceChip(
+                        label: Text(rec.label),
+                        selected: current.recurrence == rec,
+                        onSelected: (_) =>
+                            controller.setListRecurrence(current.id, rec),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Ajouter à mon agenda externe',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final items = sheetRef
+                                .read(shoppingControllerProvider)
+                                .itemsForList(current.id);
+                            final ok = await CalendarExportService.openGoogleCalendar(
+                              list: current,
+                              items: items,
+                            );
+                            if (!ok && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Impossible d’ouvrir Google Agenda.'),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.event_available_rounded, size: 17),
+                          label: const Text('Google Agenda'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final items = sheetRef
+                                .read(shoppingControllerProvider)
+                                .itemsForList(current.id);
+                            final ok = await CalendarExportService.exportAppleIcs(
+                              list: current,
+                              items: items,
+                            );
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    ok
+                                        ? 'Fichier .ics prêt pour Apple Calendrier !'
+                                        : 'Export .ics non supporté sur cet appareil.',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.apple_rounded, size: 18),
+                          label: const Text('Apple / .ics'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(shoppingControllerProvider);
+    final controller = ref.read(shoppingControllerProvider.notifier);
+    final cs = Theme.of(context).colorScheme;
+    final activeLists = state.activeLists;
+    final archivedLists = state.archivedLists;
+    final limits = state.currentUser.entitlements;
+    final currentUserId = state.snapshot.currentUserId;
+
+    bool canDelete(ShoppingList list) =>
+        !state.isCloudSynced || list.ownerId == currentUserId;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Mes listes'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Chip(
+              visualDensity: VisualDensity.compact,
+              label: Text(
+                '${activeLists.length}/${limits.maxActiveLists} actives',
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openNewList(context, ref),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Nouvelle liste'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        children: [
+          if (activeLists.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Aucune liste active. Créez-en une pour commencer.'),
+            )
+          else
+            for (final list in activeLists)
+              _ListCard(
+                list: list,
+                isSelected: list.id == state.activeList?.id,
+                itemsCount: state.itemsForList(list.id).length,
+                checkedCount:
+                    state.itemsForList(list.id).where((i) => i.isChecked).length,
+                dateLabel: list.scheduledDate != null
+                    ? _formatDate(list.scheduledDate!)
+                    : null,
+                onTap: () {
+                  controller.selectList(list.id);
+                  onListSelected();
+                },
+                onSchedule: () => _openScheduleSheet(context, ref, list),
+                onComplete: () => controller.completeList(list.id),
+                onToggleArchive: () => controller.toggleArchiveList(list.id),
+                onDelete: canDelete(list)
+                    ? () async {
+                        if (await _confirmDelete(context, list)) {
+                          controller.deleteList(list.id);
+                        }
+                      }
+                    : null,
+              ),
+          if (archivedLists.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            Text(
+              'ARCHIVÉES',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.7,
+                color: cs.onSurface.withValues(alpha: 0.5),
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (final list in archivedLists)
+              _ListCard(
+                list: list,
+                isSelected: false,
+                itemsCount: state.itemsForList(list.id).length,
+                checkedCount:
+                    state.itemsForList(list.id).where((i) => i.isChecked).length,
+                dateLabel: list.scheduledDate != null
+                    ? _formatDate(list.scheduledDate!)
+                    : null,
+                onTap: () {
+                  controller.selectList(list.id);
+                  onListSelected();
+                },
+                onSchedule: () => _openScheduleSheet(context, ref, list),
+                onToggleArchive: () => controller.toggleArchiveList(list.id),
+                onDelete: canDelete(list)
+                    ? () async {
+                        if (await _confirmDelete(context, list)) {
+                          controller.deleteList(list.id);
+                        }
+                      }
+                    : null,
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ListCard extends StatelessWidget {
+  const _ListCard({
+    required this.list,
+    required this.isSelected,
+    required this.itemsCount,
+    required this.checkedCount,
+    this.dateLabel,
+    required this.onTap,
+    required this.onSchedule,
+    this.onComplete,
+    required this.onToggleArchive,
+    this.onDelete,
+  });
+
+  final ShoppingList list;
+  final bool isSelected;
+  final int itemsCount;
+  final int checkedCount;
+  final String? dateLabel;
+  final VoidCallback onTap;
+  final VoidCallback onSchedule;
+  final VoidCallback? onComplete;
+  final VoidCallback onToggleArchive;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final progress = itemsCount == 0 ? 0.0 : checkedCount / itemsCount;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: cs.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+            color: isSelected ? cs.primary : cs.outline.withValues(alpha: 0.75),
+            width: isSelected ? 1.6 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: list.isShared
+                            ? cs.primaryContainer
+                            : cs.surfaceContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        list.isShared
+                            ? Icons.group_rounded
+                            : Icons.lock_outline_rounded,
+                        size: 18,
+                        color: list.isShared
+                            ? cs.primary
+                            : cs.onSurface.withValues(alpha: 0.7),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            list.name,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: list.isArchived
+                                  ? cs.onSurface.withValues(alpha: 0.6)
+                                  : cs.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              '$checkedCount/$itemsCount article${itemsCount > 1 ? 's' : ''}',
+                              ?dateLabel,
+                              if (list.isRecurring) list.recurrence.shortLabel,
+                            ].join(' • '),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurface.withValues(alpha: 0.65),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Imprimer / Partager PDF',
+                      icon: Icon(
+                        Icons.picture_as_pdf_outlined,
+                        size: 18,
+                        color: cs.onSurface.withValues(alpha: 0.65),
+                      ),
+                      onPressed: () => showModalBottomSheet(
+                        context: context,
+                        builder: (_) => PdfExportSheet(list: list),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Planifier / Récurrence',
+                      icon: Icon(
+                        list.isRecurring
+                            ? Icons.repeat_rounded
+                            : Icons.calendar_today_outlined,
+                        size: 18,
+                        color: (dateLabel != null || list.isRecurring)
+                            ? cs.primary
+                            : cs.onSurface.withValues(alpha: 0.6),
+                      ),
+                      onPressed: onSchedule,
+                    ),
+                    if (!list.isArchived && onComplete != null)
+                      IconButton(
+                        tooltip: 'Terminer les courses',
+                        icon: Icon(
+                          Icons.task_alt_rounded,
+                          size: 20,
+                          color: cs.primary,
+                        ),
+                        onPressed: onComplete,
+                      ),
+                    if (list.isArchived)
+                      IconButton(
+                        tooltip: 'Restaurer',
+                        icon: Icon(
+                          Icons.unarchive_outlined,
+                          size: 20,
+                          color: cs.onSurface.withValues(alpha: 0.65),
+                        ),
+                        onPressed: onToggleArchive,
+                      ),
+                    if (onDelete != null)
+                      IconButton(
+                        tooltip: 'Supprimer',
+                        icon: Icon(
+                          Icons.delete_outline_rounded,
+                          size: 20,
+                          color: AppColors.danger.withValues(alpha: 0.85),
+                        ),
+                        onPressed: onDelete,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 5,
+                    backgroundColor: cs.outline.withValues(alpha: 0.4),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      list.isArchived ? AppColors.darkTextMuted : cs.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
