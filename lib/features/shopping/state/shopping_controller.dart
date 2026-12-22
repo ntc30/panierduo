@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/constants/app_units.dart';
 import '../../../core/constants/feature_flags.dart';
 import '../../../core/platform/haptics.dart';
+import '../../../core/platform/system_notifications.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/category.dart';
 import '../../../data/models/household.dart';
@@ -247,6 +248,7 @@ class ShoppingController extends Notifier<ShoppingState> {
   SupabaseSyncService? _cloud;
   bool _initialized = false;
   Timer? _realtimeDebounce;
+  bool _hasLoadedCloudOnce = false;
 
   String _newId(String prefix) =>
       _cloud != null ? _uuid.v4() : '${prefix}_${_uuid.v4().substring(0, 8)}';
@@ -328,6 +330,19 @@ class ShoppingController extends Notifier<ShoppingState> {
         preferredActiveListId: state.snapshot.activeListId,
       );
       if (remote == null) return;
+
+      // Notifie le téléphone uniquement pour les nouvelles notifications d'autres membres.
+      if (_hasLoadedCloudOnce) {
+        final prevIds = state.snapshot.notifications.map((n) => n.id).toSet();
+        for (final n in remote.notifications) {
+          if (!prevIds.contains(n.id) &&
+              n.actorUserId != remote.currentUserId) {
+            unawaited(SystemNotifications.show(title: n.title, body: n.body));
+          }
+        }
+      }
+      _hasLoadedCloudOnce = true;
+
       state = state.copyWith(
         snapshot: remote,
         isLoading: false,
@@ -767,6 +782,30 @@ class ShoppingController extends Notifier<ShoppingState> {
       for (final n in changed) {
         unawaited(_cloud!.markNotificationRead(n.id, n.readBy));
       }
+    }
+  }
+
+  void deleteNotification(String notifId) {
+    final remaining = state.snapshot.notifications
+        .where((n) => n.id != notifId)
+        .toList();
+    unawaited(AppHaptics.light());
+    _commit(state.snapshot.copyWith(notifications: remaining));
+    if (_cloud != null) {
+      unawaited(_cloud!.deleteNotification(notifId));
+    }
+  }
+
+  void clearAllNotifications() {
+    if (state.snapshot.notifications.isEmpty) return;
+    final hhId = state.snapshot.household.id;
+    unawaited(AppHaptics.medium());
+    _commit(
+      state.snapshot.copyWith(notifications: const []),
+      syncEvent: 'Notifications effacées',
+    );
+    if (_cloud != null && hhId.isNotEmpty) {
+      unawaited(_cloud!.clearAllNotifications(hhId));
     }
   }
 

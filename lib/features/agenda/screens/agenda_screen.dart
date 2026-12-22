@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/calendar_export.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../data/models/shopping_list.dart';
 import '../../shopping/state/shopping_controller.dart';
 
@@ -162,7 +163,10 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                         IconButton(
                           tooltip: 'Retirer la date',
                           onPressed: () => controller.scheduleList(current.id, null),
-                          icon: const Icon(Icons.close_rounded),
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.danger,
+                          ),
                         ),
                       ],
                     ],

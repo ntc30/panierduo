@@ -530,6 +530,25 @@ class SupabaseSyncService {
     }
   }
 
+  Future<void> deleteNotification(String notifId) async {
+    try {
+      await _client.from('household_notifications').delete().eq('id', notifId);
+    } catch (e) {
+      debugPrint('Supabase deleteNotification error: $e');
+    }
+  }
+
+  Future<void> clearAllNotifications(String householdId) async {
+    try {
+      await _client
+          .from('household_notifications')
+          .delete()
+          .eq('household_id', householdId);
+    } catch (e) {
+      debugPrint('Supabase clearAllNotifications error: $e');
+    }
+  }
+
   Future<void> updateMemberRole({
     required String householdId,
     required String userId,
