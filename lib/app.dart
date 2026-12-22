@@ -35,7 +35,7 @@ class PanierDuoApp extends ConsumerWidget {
     }
 
     return MaterialApp(
-      title: 'PanierDuo',
+      title: 'SmartPanier',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(appearance.palette),
       darkTheme: AppTheme.dark(appearance.palette),

@@ -203,7 +203,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        'PanierDuo',
+                        'SmartPanier',
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     ],

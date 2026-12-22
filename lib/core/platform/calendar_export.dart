@@ -34,7 +34,7 @@ class CalendarExportService {
   static String _buildDetails(List<ShoppingListItem> items) {
     final active = items.where((i) => !i.isChecked && i.isApproved).toList();
     if (active.isEmpty) {
-      return 'Liste PanierDuo (aucun article restant).';
+      return 'Liste SmartPanier (aucun article restant).';
     }
     final lines = active.take(30).map(
           (i) => '- ${i.name} (${AppUnits.formatQtyWithUnit(i.quantity, i.unit)})',
@@ -84,7 +84,7 @@ class CalendarExportService {
     final buffer = StringBuffer()
       ..writeln('BEGIN:VCALENDAR')
       ..writeln('VERSION:2.0')
-      ..writeln('PRODID:-//PanierDuo//Courses//FR')
+      ..writeln('PRODID:-//SmartPanier//Courses//FR')
       ..writeln('CALSCALE:GREGORIAN')
       ..writeln('BEGIN:VEVENT')
       ..writeln('UID:${list.id}@panierduo.app')
@@ -114,7 +114,7 @@ class CalendarExportService {
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
         .replaceAll(RegExp(r'^_+|_+$'), '');
-    final fileName = 'courses_${safeName.isEmpty ? 'panierduo' : safeName}.ics';
+    final fileName = 'courses_${safeName.isEmpty ? 'smartpanier' : safeName}.ics';
     return impl.downloadIcsFile(fileName, content);
   }
 }

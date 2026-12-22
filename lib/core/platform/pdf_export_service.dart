@@ -65,7 +65,7 @@ class PdfExportService {
   }) async {
     final doc = pw.Document(
       title: 'Courses - ${list.name}',
-      author: 'PanierDuo',
+      author: 'SmartPanier',
     );
 
     final visibleItems = items
@@ -146,7 +146,7 @@ class PdfExportService {
                         _safe(
                           list.isShared
                               ? 'LISTE PARTAGEE - ${householdName.toUpperCase()}'
-                              : 'LISTE PERSONNELLE - PANIERDUO',
+                              : 'LISTE PERSONNELLE - SMARTPANIER',
                         ),
                         style: pw.TextStyle(
                           color: const PdfColor.fromInt(0xFFD1FAE5),
@@ -233,7 +233,7 @@ class PdfExportService {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Text(
-                _safe('Genere avec PanierDuo - Bonnes courses !'),
+                _safe('Genere avec SmartPanier - Bonnes courses !'),
                 style: const pw.TextStyle(color: textMuted, fontSize: 8.5),
               ),
               pw.Text(
@@ -468,7 +468,7 @@ class PdfExportService {
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
         .replaceAll(RegExp(r'^_+|_+$'), '');
-    return 'panierduo_${safe.isEmpty ? 'liste' : safe}.pdf';
+    return 'smartpanier_${safe.isEmpty ? 'liste' : safe}.pdf';
   }
 
   /// Ouvre la boîte d'impression / aperçu PDF native (Web, Android, iOS).
