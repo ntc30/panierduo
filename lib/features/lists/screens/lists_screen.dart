@@ -415,49 +415,63 @@ class _ListCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final progress = itemsCount == 0 ? 0.0 : checkedCount / itemsCount;
-    final accent = list.colorHex != null
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hasCustomColor = list.colorHex != null;
+    final accent = hasCustomColor
         ? AppColors.fromHex(list.colorHex!, fallback: cs.primary)
         : cs.primary;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: cs.surface,
-        shape: RoundedRectangleBorder(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: hasCustomColor
+              ? LinearGradient(
+                  colors: [
+                    accent.withValues(alpha: isDark ? 0.22 : 0.14),
+                    accent.withValues(alpha: isDark ? 0.07 : 0.05),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                )
+              : null,
+          color: hasCustomColor ? null : cs.surface.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
+          border: Border.all(
             color: isSelected
                 ? accent
-                : (list.colorHex != null
-                    ? accent.withValues(alpha: 0.4)
+                : (hasCustomColor
+                    ? accent.withValues(alpha: 0.5)
                     : cs.outline.withValues(alpha: 0.75)),
             width: isSelected ? 1.8 : 1,
           ),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: list.colorHex != null
-                            ? accent.withValues(alpha: 0.18)
-                            : (list.isShared
-                                ? cs.primaryContainer
-                                : cs.surfaceContainer),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        list.isShared
-                            ? Icons.group_rounded
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: hasCustomColor
+                              ? accent.withValues(alpha: 0.22)
+                              : (list.isShared
+                                  ? cs.primaryContainer
+                                  : cs.surfaceContainer),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          list.isShared
+                              ? Icons.group_rounded
                             : Icons.lock_outline_rounded,
                         size: 18,
                         color: list.colorHex != null
@@ -554,21 +568,10 @@ class _ListCard extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 5,
-                    backgroundColor: cs.outline.withValues(alpha: 0.4),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      list.isArchived ? AppColors.darkTextMuted : accent,
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
+        ),
         ),
       ),
     );
