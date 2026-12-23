@@ -70,9 +70,13 @@ class _NotificationsSheetState extends ConsumerState<NotificationsSheet> {
 
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
-        child: Column(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -282,6 +286,7 @@ class _NotificationsSheetState extends ConsumerState<NotificationsSheet> {
                 ),
               ),
           ],
+        ),
         ),
       ),
     );

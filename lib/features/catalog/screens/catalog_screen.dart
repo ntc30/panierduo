@@ -10,6 +10,7 @@ import '../../shopping/state/shopping_controller.dart';
 import '../../shopping/widgets/item_photo_widgets.dart';
 import '../widgets/category_editor_sheet.dart';
 import '../widgets/category_section_header.dart';
+import '../widgets/store_picker_widgets.dart';
 
 /// Feuille de création / édition d'un article du catalogue
 /// (Nom + Catégorie + Unité + Marque + Prix optionnels + Favori — zéro quantité).
@@ -18,11 +19,15 @@ class ArticleCreatorSheet extends ConsumerStatefulWidget {
     super.key,
     this.existing,
     this.initialName,
+    this.isEventContext = false,
+    this.initialCategoryId,
     this.onSaved,
   });
 
   final Product? existing;
   final String? initialName;
+  final bool isEventContext;
+  final String? initialCategoryId;
   final ValueChanged<Product>? onSaved;
 
   @override
@@ -37,6 +42,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
   late String _categoryId;
   late String _unit;
   late bool _isFavorite;
+  String? _store;
   String? _photoUrl;
   bool _userPickedCategory = false;
 
@@ -54,19 +60,29 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
     );
     _unit = widget.existing?.defaultUnit ?? 'pièce';
     _isFavorite = widget.existing?.isFavorite ?? false;
+    _store = widget.existing?.defaultStore;
     _photoUrl = widget.existing?.photoUrl;
+
+    final availableCats = state.sortedCategories
+        .where((c) => widget.isEventContext
+            ? c.kind == CategoryKind.person
+            : c.kind == CategoryKind.aisle)
+        .toList();
+    final fallbackPool = availableCats.isNotEmpty ? availableCats : state.sortedCategories;
 
     if (widget.existing != null) {
       _categoryId = widget.existing!.defaultCategoryId;
       _userPickedCategory = true;
-    } else if (initial.trim().isNotEmpty) {
+    } else if (widget.initialCategoryId != null &&
+        widget.initialCategoryId!.isNotEmpty) {
+      _categoryId = widget.initialCategoryId!;
+      _userPickedCategory = true;
+    } else if (!widget.isEventContext && initial.trim().isNotEmpty) {
       _categoryId = ref
           .read(shoppingControllerProvider.notifier)
           .inferCategoryId(initial);
     } else {
-      _categoryId = state.sortedCategories.isNotEmpty
-          ? state.sortedCategories.first.id
-          : '';
+      _categoryId = fallbackPool.isNotEmpty ? fallbackPool.first.id : '';
     }
   }
 
@@ -105,6 +121,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
         defaultUnit: _unit,
         brand: brand,
         defaultPrice: price,
+        defaultStore: _store,
         photoUrl: _photoUrl,
         isFavorite: _isFavorite,
       );
@@ -117,6 +134,8 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
           clearBrand: brand.isEmpty,
           defaultPrice: price,
           clearPrice: price == null,
+          defaultStore: (_store == null || _store!.isEmpty) ? null : _store,
+          clearStore: _store == null || _store!.isEmpty,
           photoUrl: _photoUrl,
           clearPhoto: _photoUrl == null,
           isFavorite: _isFavorite,
@@ -129,6 +148,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
         defaultUnit: _unit,
         brand: brand,
         defaultPrice: price,
+        defaultStore: _store,
         photoUrl: _photoUrl,
         isFavorite: _isFavorite,
       );
@@ -189,14 +209,20 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
               ),
               const SizedBox(height: 14),
               Text(
-                'Catégorie (rayon)',
+                widget.isEventContext ? 'Personne' : 'Rayon',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 13.5),
               ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: categories.map((cat) {
+                children: categories
+                    .where((c) =>
+                        c.id == _categoryId ||
+                        (widget.isEventContext
+                            ? c.kind == CategoryKind.person
+                            : c.kind == CategoryKind.aisle))
+                    .map((cat) {
                   final selected = cat.id == _categoryId;
                   final color = AppColors.fromHex(cat.colorHex);
                   return ChoiceChip(
@@ -269,6 +295,12 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
                   },
                 ),
               ),
+              const SizedBox(height: 14),
+              StoreSelectorField(
+                selectedStore: _store,
+                knownStores: state.knownStores,
+                onChanged: (next) => setState(() => _store = next),
+              ),
               const SizedBox(height: 10),
               ItemPhotoField(
                 title: _nameCtrl.text,
@@ -296,10 +328,44 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
                 children: [
                   if (isEditing) ...[
                     OutlinedButton.icon(
-                      onPressed: () {
+                      onPressed: () async {
+                        final existing = widget.existing!;
+                        final s = ref.read(shoppingControllerProvider);
+                        final lower = existing.name.trim().toLowerCase();
+                        final count = s.snapshot.items
+                            .where((i) =>
+                                i.productId == existing.id ||
+                                (i.productId == null &&
+                                    i.name.trim().toLowerCase() == lower))
+                            .length;
+                        if (count > 0) {
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text('Supprimer « ${existing.name} » ?'),
+                              content: Text(
+                                'Cet article sera aussi retiré de vos listes ($count occurrence${count > 1 ? 's' : ''}).',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('Annuler'),
+                                ),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.danger,
+                                  ),
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('Supprimer'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (ok != true || !context.mounted) return;
+                        }
                         ref
                             .read(shoppingControllerProvider.notifier)
-                            .deleteCatalogProduct(widget.existing!.id);
+                            .deleteCatalogProduct(existing.id);
                         Navigator.pop(context);
                       },
                       icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
@@ -535,17 +601,36 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
     }
   }
 
+  static String _sortKey(String input) {
+    return input
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[àâä]'), 'a')
+        .replaceAll(RegExp(r'[éèêë]'), 'e')
+        .replaceAll(RegExp(r'[îï]'), 'i')
+        .replaceAll(RegExp(r'[ôö]'), 'o')
+        .replaceAll(RegExp(r'[ùûü]'), 'u')
+        .replaceAll('ç', 'c')
+        .replaceAll('œ', 'oe');
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(shoppingControllerProvider);
     final controller = ref.read(shoppingControllerProvider.notifier);
     final cs = Theme.of(context).colorScheme;
-    final categories = state.sortedCategories;
+    final allCategories = state.sortedCategories;
+    final usedProductCatIds =
+        state.snapshot.products.map((p) => p.defaultCategoryId).toSet();
+    final categories = allCategories
+        .where((c) =>
+            c.kind == CategoryKind.aisle || usedProductCatIds.contains(c.id))
+        .toList();
     final existingNames = state.snapshot.products
         .map((p) => p.name.toLowerCase())
         .toSet();
 
-    final filteredProducts = state.mostPurchasedProducts.where((p) {
+    final filteredProducts = state.snapshot.products.where((p) {
       if (_filterCategoryId != 'all' && p.defaultCategoryId != _filterCategoryId) {
         return false;
       }
@@ -553,7 +638,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
       final q = _search.trim().toLowerCase();
       return p.name.toLowerCase().contains(q) ||
           (p.brand?.toLowerCase().contains(q) ?? false);
-    }).toList();
+    }).toList()
+      ..sort((a, b) => _sortKey(a.name).compareTo(_sortKey(b.name)));
 
     final filteredTemplates = CommonArticlesLibrary.all.where((t) {
       if (_suggestionsCategoryId != 'all') {
@@ -562,7 +648,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
       }
       if (_suggestionsSearch.trim().isEmpty) return true;
       return t.name.toLowerCase().contains(_suggestionsSearch.trim().toLowerCase());
-    }).toList();
+    }).toList()
+      ..sort((a, b) => _sortKey(a.name).compareTo(_sortKey(b.name)));
 
     final missingInFilter = filteredTemplates
         .where((t) => !existingNames.contains(t.name.toLowerCase()))
@@ -572,6 +659,26 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('Articles'),
+        actions: [
+          IconButton(
+            tooltip: 'Ajouter un magasin (Pharmacie, Leclerc…)',
+            icon: const Icon(Icons.storefront_outlined, size: 22),
+            onPressed: () async {
+              final created = await showAddStoreDialog(context);
+              if (created != null && context.mounted) {
+                await ref.read(customStoresProvider.notifier).addStore(created);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Magasin « $created » prêt à utiliser sur vos articles !'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                }
+              }
+            },
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
@@ -670,10 +777,29 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
                           final orderedCats = categories
                               .where((c) => (grouped[c.id]?.isNotEmpty ?? false))
                               .toList();
+                          final allCollapsed = orderedCats.isNotEmpty &&
+                              orderedCats.every(
+                                (c) => _collapsedCatalogCats.contains(c.id),
+                              );
 
                           return ListView(
                             padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
                             children: [
+                              if (orderedCats.length > 1)
+                                CollapseAllSectionsRow(
+                                  allCollapsed: allCollapsed,
+                                  onToggleAll: () => setState(() {
+                                    if (allCollapsed) {
+                                      _collapsedCatalogCats.removeAll(
+                                        orderedCats.map((c) => c.id),
+                                      );
+                                    } else {
+                                      _collapsedCatalogCats.addAll(
+                                        orderedCats.map((c) => c.id),
+                                      );
+                                    }
+                                  }),
+                                ),
                               for (final cat in orderedCats) ...[
                                 CategorySectionHeader(
                                   category: cat,
@@ -779,6 +905,43 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
                                                           maxLines: 1,
                                                           overflow: TextOverflow.ellipsis,
                                                         ),
+                                                        if (product.defaultStore != null &&
+                                                            product.defaultStore!.isNotEmpty) ...[
+                                                          const SizedBox(height: 4),
+                                                          Container(
+                                                            padding: const EdgeInsets.symmetric(
+                                                              horizontal: 7,
+                                                              vertical: 2,
+                                                            ),
+                                                            decoration: BoxDecoration(
+                                                              color: cs.primaryContainer
+                                                                  .withValues(alpha: 0.55),
+                                                              borderRadius:
+                                                                  BorderRadius.circular(7),
+                                                            ),
+                                                            child: Row(
+                                                              mainAxisSize: MainAxisSize.min,
+                                                              children: [
+                                                                Icon(
+                                                                  StoreDirectory.iconForStore(
+                                                                    product.defaultStore!,
+                                                                  ),
+                                                                  size: 11.5,
+                                                                  color: cs.primary,
+                                                                ),
+                                                                const SizedBox(width: 4),
+                                                                Text(
+                                                                  product.defaultStore!,
+                                                                  style: TextStyle(
+                                                                    fontSize: 10.5,
+                                                                    fontWeight: FontWeight.w700,
+                                                                    color: cs.primary,
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ],
                                                       ],
                                                     ),
                                                   ),
@@ -912,10 +1075,29 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
                     final orderedCats = categories
                         .where((c) => (grouped[c.id]?.isNotEmpty ?? false))
                         .toList();
+                    final allCollapsed = orderedCats.isNotEmpty &&
+                        orderedCats.every(
+                          (c) => _collapsedSuggestionsCats.contains(c.id),
+                        );
 
                     return ListView(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
                       children: [
+                        if (orderedCats.length > 1)
+                          CollapseAllSectionsRow(
+                            allCollapsed: allCollapsed,
+                            onToggleAll: () => setState(() {
+                              if (allCollapsed) {
+                                _collapsedSuggestionsCats.removeAll(
+                                  orderedCats.map((c) => c.id),
+                                );
+                              } else {
+                                _collapsedSuggestionsCats.addAll(
+                                  orderedCats.map((c) => c.id),
+                                );
+                              }
+                            }),
+                          ),
                         for (final cat in orderedCats) ...[
                           CategorySectionHeader(
                             category: cat,

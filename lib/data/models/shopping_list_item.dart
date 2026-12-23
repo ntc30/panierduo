@@ -11,6 +11,7 @@ class ShoppingListItem {
     this.unit = 'pièce',
     this.brand,
     this.unitPrice,
+    this.store,
     this.photoUrl,
     this.note,
     required this.addedByUserId,
@@ -21,6 +22,7 @@ class ShoppingListItem {
     this.approvedByUserId,
     this.approvedAt,
     this.needsVote = false,
+    this.voteTargetUserId,
     this.votes = const {},
     required this.createdAt,
   });
@@ -34,6 +36,8 @@ class ShoppingListItem {
   final String unit;
   final String? brand;
   final double? unitPrice;
+  /// Magasin optionnel (hérité de l'article ou modifié pour cette liste).
+  final String? store;
   final String? photoUrl;
   final String? note;
   final String addedByUserId;
@@ -45,6 +49,8 @@ class ShoppingListItem {
   final DateTime? approvedAt;
   /// Vrai quand un membre demande l'avis / la validation 👍👎 des autres membres.
   final bool needsVote;
+  /// Membre ciblé par la demande d'avis (`null` = tout le foyer).
+  final String? voteTargetUserId;
   /// Votes par `userId` : `'up'` (pouce vert) ou `'down'` (pouce rouge).
   final Map<String, String> votes;
   final DateTime createdAt;
@@ -76,6 +82,8 @@ class ShoppingListItem {
     bool clearBrand = false,
     double? unitPrice,
     bool clearPrice = false,
+    String? store,
+    bool clearStore = false,
     String? photoUrl,
     bool clearPhoto = false,
     String? note,
@@ -89,6 +97,8 @@ class ShoppingListItem {
     String? approvedByUserId,
     DateTime? approvedAt,
     bool? needsVote,
+    String? voteTargetUserId,
+    bool clearVoteTarget = false,
     Map<String, String>? votes,
   }) {
     return ShoppingListItem(
@@ -101,6 +111,7 @@ class ShoppingListItem {
       unit: unit ?? this.unit,
       brand: clearBrand ? null : (brand ?? this.brand),
       unitPrice: clearPrice ? null : (unitPrice ?? this.unitPrice),
+      store: clearStore ? null : (store ?? this.store),
       photoUrl: clearPhoto ? null : (photoUrl ?? this.photoUrl),
       note: clearNote ? null : (note ?? this.note),
       addedByUserId: addedByUserId ?? this.addedByUserId,
@@ -111,6 +122,9 @@ class ShoppingListItem {
       approvedByUserId: approvedByUserId ?? this.approvedByUserId,
       approvedAt: approvedAt ?? this.approvedAt,
       needsVote: needsVote ?? this.needsVote,
+      voteTargetUserId: clearVoteTarget
+          ? null
+          : (voteTargetUserId ?? this.voteTargetUserId),
       votes: votes ?? this.votes,
       createdAt: createdAt,
     );
@@ -126,6 +140,7 @@ class ShoppingListItem {
         'unit': unit,
         'brand': brand,
         'unit_price': unitPrice,
+        'store': store,
         'photo_url': photoUrl,
         'note': note,
         'added_by_user_id': addedByUserId,
@@ -136,6 +151,7 @@ class ShoppingListItem {
         'approved_by_user_id': approvedByUserId,
         'approved_at': approvedAt?.toIso8601String(),
         'needs_vote': needsVote,
+        'vote_target_user_id': voteTargetUserId,
         'votes': votes,
         'created_at': createdAt.toIso8601String(),
       };
@@ -150,6 +166,7 @@ class ShoppingListItem {
         unit: json['unit'] as String? ?? 'pièce',
         brand: json['brand'] as String?,
         unitPrice: (json['unit_price'] as num?)?.toDouble(),
+        store: json['store'] as String?,
         photoUrl: json['photo_url'] as String?,
         note: json['note'] as String?,
         addedByUserId: json['added_by_user_id'] as String? ?? 'user_camille',
@@ -167,6 +184,7 @@ class ShoppingListItem {
             ? DateTime.tryParse(json['approved_at'] as String)
             : null,
         needsVote: json['needs_vote'] as bool? ?? false,
+        voteTargetUserId: json['vote_target_user_id'] as String?,
         votes: parseVotes(json['votes']),
         createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ?? DateTime.now(),
       );

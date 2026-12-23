@@ -88,3 +88,39 @@ class CategorySectionHeader extends StatelessWidget {
     );
   }
 }
+
+/// Petit bouton aligné à droite pour tout replier / tout ouvrir d'un tap.
+class CollapseAllSectionsRow extends StatelessWidget {
+  const CollapseAllSectionsRow({
+    super.key,
+    required this.allCollapsed,
+    required this.onToggleAll,
+  });
+
+  final bool allCollapsed;
+  final VoidCallback onToggleAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TextButton.icon(
+        onPressed: onToggleAll,
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          foregroundColor: cs.onSurface.withValues(alpha: 0.7),
+        ),
+        icon: Icon(
+          allCollapsed ? Icons.unfold_more_rounded : Icons.unfold_less_rounded,
+          size: 17,
+        ),
+        label: Text(
+          allCollapsed ? 'Tout ouvrir' : 'Tout replier',
+          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+}

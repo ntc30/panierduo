@@ -8,6 +8,7 @@ class Product {
     this.defaultQuantity = 1,
     this.brand,
     this.defaultPrice,
+    this.defaultStore,
     this.photoUrl,
     this.isFavorite = false,
     this.purchaseCount = 0,
@@ -22,6 +23,7 @@ class Product {
   final double defaultQuantity;
   final String? brand;
   final double? defaultPrice;
+  final String? defaultStore;
   final String? photoUrl;
   final bool isFavorite;
   final int purchaseCount;
@@ -36,6 +38,8 @@ class Product {
     bool clearBrand = false,
     double? defaultPrice,
     bool clearPrice = false,
+    String? defaultStore,
+    bool clearStore = false,
     String? photoUrl,
     bool clearPhoto = false,
     bool? isFavorite,
@@ -51,6 +55,7 @@ class Product {
       defaultQuantity: defaultQuantity ?? this.defaultQuantity,
       brand: clearBrand ? null : (brand ?? this.brand),
       defaultPrice: clearPrice ? null : (defaultPrice ?? this.defaultPrice),
+      defaultStore: clearStore ? null : (defaultStore ?? this.defaultStore),
       photoUrl: clearPhoto ? null : (photoUrl ?? this.photoUrl),
       isFavorite: isFavorite ?? this.isFavorite,
       purchaseCount: purchaseCount ?? this.purchaseCount,
@@ -67,6 +72,7 @@ class Product {
         'default_quantity': defaultQuantity,
         'brand': brand,
         'default_price': defaultPrice,
+        'default_store': defaultStore,
         'photo_url': photoUrl,
         'is_favorite': isFavorite,
         'purchase_count': purchaseCount,
@@ -82,6 +88,7 @@ class Product {
         defaultQuantity: (json['default_quantity'] as num?)?.toDouble() ?? 1,
         brand: json['brand'] as String?,
         defaultPrice: (json['default_price'] as num?)?.toDouble(),
+        defaultStore: json['default_store'] as String?,
         photoUrl: json['photo_url'] as String?,
         isFavorite: json['is_favorite'] as bool? ?? false,
         purchaseCount: (json['purchase_count'] as num?)?.toInt() ?? 0,

@@ -328,14 +328,19 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
     final controller = ref.read(shoppingControllerProvider.notifier);
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.82,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               Text(
                 'Planifier le ${_formatDate(day)}',
                 style: Theme.of(context).textTheme.titleLarge,
@@ -367,9 +372,11 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                         clipBehavior: Clip.antiAlias,
                         child: ListTile(
                           leading: Icon(
-                            l.isRecurring
-                                ? Icons.repeat_rounded
-                                : Icons.shopping_cart_outlined,
+                            l.isEvent
+                                ? Icons.card_giftcard_rounded
+                                : (l.isRecurring
+                                    ? Icons.repeat_rounded
+                                    : Icons.shopping_cart_outlined),
                             color: Theme.of(ctx).colorScheme.primary,
                           ),
                           title: Text(
@@ -397,7 +404,8 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                     },
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1031,9 +1039,11 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                 clipBehavior: Clip.antiAlias,
                 child: ListTile(
                   leading: Icon(
-                    l.isRecurring
-                        ? Icons.repeat_rounded
-                        : Icons.shopping_cart_rounded,
+                    l.isEvent
+                        ? Icons.card_giftcard_rounded
+                        : (l.isRecurring
+                            ? Icons.repeat_rounded
+                            : Icons.shopping_cart_rounded),
                     color: cs.primary,
                   ),
                   title: Text(
@@ -1171,9 +1181,11 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                     ),
                   ),
                   Icon(
-                    list.isRecurring
-                        ? Icons.repeat_rounded
-                        : Icons.shopping_cart_outlined,
+                    list.isEvent
+                        ? Icons.card_giftcard_rounded
+                        : (list.isRecurring
+                            ? Icons.repeat_rounded
+                            : Icons.shopping_cart_outlined),
                     size: 18,
                     color: cs.primary,
                   ),

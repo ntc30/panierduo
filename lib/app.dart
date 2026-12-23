@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -37,6 +39,14 @@ class PanierDuoApp extends ConsumerWidget {
     return MaterialApp(
       title: 'SmartPanier',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        dragDevices: {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.mouse,
+          PointerDeviceKind.trackpad,
+          PointerDeviceKind.stylus,
+        },
+      ),
       theme: AppTheme.light(appearance.palette),
       darkTheme: AppTheme.dark(appearance.palette),
       themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,

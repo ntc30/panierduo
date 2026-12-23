@@ -1,6 +1,6 @@
 # SmartPanier — Documentation Technique & Guide de Reprise (IA / Dev)
 
-> **Dernière mise à jour :** 23 décembre 2026  
+> **Dernière mise à jour :** 23 décembre 2026 (2e audit complet corrigé : récurrence complète avec type/couleur/magasin/photo, fallback suppression même type, QuickAdd magasin filtré, magasin dans PDF & badge icône catalogue, scroll `VoteSheet`/`NewListSheet`)  
 > **Application :** SmartPanier (liste de courses collaborative temps réel, hors-ligne, freemium)  
 > **Codebase :** Flutter unique (Web PWA · Android APK · iOS PWA) + Supabase (PostgreSQL · Auth · Realtime · Edge Functions)
 
@@ -146,20 +146,28 @@ d:\PROGRAMMATION\Courses\
 2. **Foyer, Invitations Pré-remplies & Validation du Propriétaire**
    - `InviteLinkService` persiste `?invite=CODE` dans `SharedPreferences` dès le démarrage (`main.dart`) : conservé même après redirection Google OAuth ou inscription email !
    - Bannière verte sur `AuthScreen`, onglet *Rejoindre* pré-rempli sur `HouseholdOnboardingScreen`, et ouverture automatique de la popup **Invitation au foyer** pré-remplie sur `HomeShell` pour les comptes déjà connectés.
-   - Code d'invitation unique à 6 caractères + bouton **Partager** + bouton **Rejoindre** + carte **Demandes en attente (X)** (**Accepter Adulte / Enfant** ou **Refuser**).
+   - **Gestion complète des membres du foyer (`Mon compte → MEMBRES DU FOYER`)** : menu `⋮` pour le propriétaire (**Parent admin**, **Adulte**, **Enfant (à valider)**, **Retirer du foyer** avec confirmation), choix du rôle à l'acceptation d'une demande, et bouton **Quitter le foyer** pour les autres membres (appuyé sur RLS `hm_update_owner` & `hm_delete_self_or_owner`).
+   - **Gestion complète des `Personnes` (cadeaux & événements)** : ajout, modification (nom, icône, couleur) et suppression avec confirmation & réaffectation, accessibles dans **`Mon compte → PERSONNES`** *et* dans **`Personnes de la liste`** d’une liste Événement.
+   - Code d'invitation unique à 6 caractères + bouton **Partager** (**Web Share API `navigator.share`** sur mobile/navigateurs compatibles avec fallback presse-papiers) + bouton **Rejoindre** + carte **Demandes en attente (X)**.
    - **Plan Free sans blocage** : 10 foyers, 20 membres/foyer, 100 listes actives, catégories personnalisées et historique illimités.
 3. **Validation par vote (Pouce vert 👍 / Pouce rouge 👎) & Notifications**
    - Les ajouts d'un profil `Enfant` (`HouseholdRole.child`) passent en `approval_status = 'pending'` dans un bandeau **À valider (X)** avec **pouce vert / pouce rouge**.
-   - **Bouton rapide `👍👎` directement sur chaque ligne d'article** (à côté de l'appareil photo) : demande l'avis des membres en 1 tap + notification temps réel + bandeau **`Avis demandés (X)`** en haut de la liste + affichage **des prénoms de ceux qui ont voté** (`👍 Julie · 👎 Lucas`).
+   - **Bouton rapide `👍👎` directement sur chaque ligne d'article en mode Préparation *ET* en mode Magasin** (à côté de l'appareil photo) : permet de **choisir la personne ciblée** (*Tout le foyer* ou un membre précis), prendre/joindre une photo et voter `👍` / `👎`.
+   - Bandeau **`Avis demandés (X)`** en haut de la liste + affichage explicite sur la ligne (`⏳ Avis de Julie`, `👍 Validé par Julie`, `👎 Refusé par Julie` + prénoms des votants).
 4. **Photos sur les ingrédients**
    - Bouton appareil photo sur chaque ligne de liste, dans `ItemEditorSheet` et dans `ArticleCreatorSheet` (caméra ou galerie, compression JPEG 640px hors-ligne, miniature cliquable pour agrandir / remplacer / retirer).
 5. **Navigation & Barre de listes verrouillable**
    - Bouton **Précédent** (Android / navigateur) géré via `PopScope` + pile `_tabHistory` (revient à l'onglet précédent au lieu de quitter l'app).
-   - Barre horizontale scrollable des listes actives en haut de **Courses** avec bouton **cadenas** (verrouille le défilement / empêche les changements accidentels).
+   - Barre horizontale scrollable des listes actives en haut de **Courses** (défilement tactile, souris et trackpad via `scrollBehavior`) + **glissement gauche/droite sur la carte principale** pour passer à la liste suivante/précédente + bouton **cadenas** (verrouille barre & swipe pour éviter les changements accidentels).
+   - **Tri alphabétique français** (insensible à la casse et aux accents) dans **`Articles → Mes articles`** et **`Articles → Suggestions`**.
+   - **Bouton `Tout replier` / `Tout ouvrir`** (`CollapseAllSectionsRow`) dans `Courses`, `_QuickAddSheet`, `Articles → Mes articles` et `Articles → Suggestions`.
+   - **Suppression d'un article du catalogue** : supprime aussi automatiquement toutes ses occurrences dans les listes (local + Supabase), avec confirmation indiquant le nombre d'occurrences retirées.
+   - **Magasins par article (optionnel, incluant `Pharmacie`)** : sélection rapide sur chaque article et ligne de liste (`StoreSelectorField`, `StoreDirectory.suggestions` avec *Pharmacie*, *Leclerc*, *Carrefour*, *Lidl*, *Boulangerie*, *Boucherie*, *Primeur*, *Biocoop*… + ajout libre), **propagation immédiate** aux articles non cochés déjà présents dans les listes actives lors de l'édition dans le catalogue, et **filtre par magasin dans `Courses`** (modes Préparation et Magasin) affiché automatiquement dès qu’au moins un article a un magasin.
 6. **Rayons propres & Modèles de listes Événements / Cadeaux**
    - Onglet catalogue remis sur **`Rayons`** (uniquement les rayons de magasin : *Fruits & Légumes*, *Frais*, *Épicerie*…, avec 51 icônes, 24 couleurs + palette libre HSL + `#RRGGBB`, suppression avec réaffectation et suggestions de rayons).
-   - **`Nouvelle liste`** propose un type (`Courses` vs **`Événement / Cadeaux`**), une date optionnelle et des **modèles rapides** en 1 tap (*Courses semaine*, *Noël*, *Anniversaire*, *Cadeaux*, *Soirée / Repas*, *Barbecue*, *Vacances*, *Rentrée scolaire*).
-   - Dans une liste **`Événement / Cadeaux`**, les sections affichent les **Personnes** (*Maman*, *Papa*, *Lucas*…) avec un bouton **`+ Personne`** sur place — sans jamais polluer les listes de courses.
+   - **`Nouvelle liste`** propose un type (`Courses` vs **`Événement / Cadeaux`**), une date optionnelle, des **modèles rapides affichés en `Wrap` sans coupure** en 1 tap (*Courses semaine*, *Noël*, *Anniversaire*, *Cadeaux*, *Soirée / Repas*, *Barbecue*, *Vacances*, *Rentrée scolaire*), et un sélecteur **« Pour qui ? »** (toutes les personnes enregistrées + suggestions + **`+ Personne`**) qui **ajoute automatiquement la personne au nom de la liste** (ex. *Anniversaire Lucas*).
+   - **Réorganisation haut/bas des listes actives (`Mes listes`)** par glisser-déposer (`ReorderableListView`, ordre persisté dans `SharedPreferences` et reflété dans `Courses`).
+   - Dans une liste **`Événement / Cadeaux`**, **toutes les personnes créées restent visibles** dans la barre horizontale (même à 0 article) avec le bouton **`+ Personne`** sur place — sans jamais polluer les listes de courses.
 7. **Thème clair par défaut & 9 arrière-plans**
    - Light mode par défaut + 6 thèmes + 9 arrière-plans `CustomPainter` (*Uni*, *Lueur douce*, *Dégradé*, *Points*, *Grille fine*, *Formes douces*, *Fruits*, *Légumes*, *Nature*).
 8. **APK `smartpanier.apk` signé**
@@ -211,6 +219,8 @@ d:\PROGRAMMATION\Courses\
 11. `add_missing_tables_to_realtime`
 12. `v2_features` (`supabase/migrations/20261223_v2_features.sql`) — appliquée et vérifiée le 23/12/2026 (plan Free étendu, `categories.kind`, `custom_kind`, `photo_url`, `needs_vote`, `votes`)
 13. `shopping_list_kind` (`supabase/migrations/20261223_list_kind.sql`) — appliquée le 23/12/2026 (`shopping_lists.kind`: `'shopping' | 'event'`)
+14. `vote_target_user_id` (`supabase/migrations/20261223_vote_target.sql`) — appliquée le 23/12/2026 (`shopping_list_items.vote_target_user_id`)
+15. `article_stores` (`supabase/migrations/20261223_article_stores.sql`) — appliquée le 23/12/2026 (`products.default_store`, `shopping_list_items.store`)
 
 ---
 
@@ -281,7 +291,8 @@ Résultat publié sur : https://github.com/ntc30/panierduo/releases/latest/downl
 6. **Environnement local** : Node `v16.15.0` (trop ancien pour `wrangler` récent) et **pas d'Android SDK local** → déploiement Web via API Cloudflare Pages Direct Upload, compilation APK via GitHub Actions.
 7. **Ne pas afficher le mot « PanierDuo » ni « SmartPanier »** dans la barre supérieure de l'onglet **Courses** (choix utilisateur pour garder la barre compacte sur mobile).
 8. **Ne pas remettre de barre de progression horizontale** à l'intérieur des cartes de **Mes listes** (choix utilisateur).
-9. **CI Android (`android-apk.yml`)** : utiliser **Java 21** (`temurin`) car AGP `9.3.1` / Lint (`image_picker_android`) appelle `List.removeLast()` (API Java 21).
+9. **Ne compiler / déployer le site Web et l’APK Android que lorsque l’utilisateur le demande explicitement.**
+10. **CI Android (`android-apk.yml`)** : utiliser **Java 21** (`temurin`) car AGP `9.3.1` / Lint (`image_picker_android`) appelle `List.removeLast()` (API Java 21).
 
 ---
 

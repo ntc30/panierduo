@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/native_share.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/themed_background.dart';
+import '../../../data/models/category.dart';
 import '../../../data/models/household.dart';
 import '../../auth/state/auth_controller.dart';
+import '../../catalog/widgets/category_editor_sheet.dart';
 import '../../shell/appearance_controller.dart';
 import '../../shell/install_prompt_sheet.dart';
 import '../../shopping/state/shopping_controller.dart';
@@ -532,22 +535,31 @@ class HouseholdScreen extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: FilledButton.tonalIcon(
-                        onPressed: () {
+                        onPressed: () async {
                           final url =
                               'https://panierduo.pages.dev/?invite=${household.inviteCode}';
-                          final text =
+                          final shareMsg =
                               'Rejoins mon foyer « ${household.name} » sur SmartPanier !\n'
-                              'Code d’invitation : ${household.inviteCode}\n'
-                              'Lien : $url';
-                          Clipboard.setData(ClipboardData(text: text));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              backgroundColor: AppColors.primary,
-                              content: Text(
-                                'Invitation + lien copiés ! Collez-la dans WhatsApp ou SMS.',
-                              ),
-                            ),
+                              'Code d’invitation : ${household.inviteCode}';
+                          final fullText = '$shareMsg\nLien : $url';
+                          final shared = await NativeShareService.share(
+                            title: 'Invitation SmartPanier — ${household.name}',
+                            text: shareMsg,
+                            url: url,
                           );
+                          if (!shared) {
+                            await Clipboard.setData(ClipboardData(text: fullText));
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  backgroundColor: AppColors.primary,
+                                  content: Text(
+                                    'Invitation + lien copiés ! Collez-la dans WhatsApp ou SMS.',
+                                  ),
+                                ),
+                              );
+                            }
+                          }
                         },
                         icon: const Icon(Icons.share_rounded, size: 17),
                         label: const Text('Partager'),
@@ -661,6 +673,10 @@ class HouseholdScreen extends ConsumerWidget {
                             ),
                             itemBuilder: (_) => const [
                               PopupMenuItem(
+                                value: HouseholdRole.admin,
+                                child: Text('Accepter (Parent admin)'),
+                              ),
+                              PopupMenuItem(
                                 value: HouseholdRole.member,
                                 child: Text('Accepter (Adulte)'),
                               ),
@@ -734,20 +750,133 @@ class HouseholdScreen extends ConsumerWidget {
                     style: const TextStyle(fontSize: 12),
                   ),
                   trailing: canToggleRole
-                      ? ChoiceChip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(
-                            m.role.isChild ? 'Enfant' : 'Adulte',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                          ),
-                          selected: m.role.isChild,
-                          selectedColor: AppColors.warning.withValues(alpha: 0.25),
-                          onSelected: (_) => controller.updateMemberRole(
-                            user.id,
-                            m.role.isChild
-                                ? HouseholdRole.member
-                                : HouseholdRole.child,
-                          ),
+                      ? PopupMenuButton<String>(
+                          tooltip: 'Gérer le membre',
+                          icon: const Icon(Icons.more_vert_rounded, size: 20),
+                          onSelected: (action) async {
+                            if (action == 'admin') {
+                              controller.updateMemberRole(user.id, HouseholdRole.admin);
+                            } else if (action == 'member') {
+                              controller.updateMemberRole(user.id, HouseholdRole.member);
+                            } else if (action == 'child') {
+                              controller.updateMemberRole(user.id, HouseholdRole.child);
+                            } else if (action == 'remove') {
+                              final ok = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: Text('Retirer ${user.displayName} ?'),
+                                  content: const Text(
+                                    'Ce membre n’aura plus accès aux listes partagées de ce foyer.',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(ctx, false),
+                                      child: const Text('Annuler'),
+                                    ),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.danger,
+                                      ),
+                                      onPressed: () => Navigator.pop(ctx, true),
+                                      child: const Text('Retirer'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (ok == true) {
+                                controller.removeMember(user.id);
+                              }
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'admin',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.shield_outlined,
+                                    size: 18,
+                                    color: m.role == HouseholdRole.admin
+                                        ? cs.primary
+                                        : null,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Parent (admin)',
+                                    style: TextStyle(
+                                      fontWeight: m.role == HouseholdRole.admin
+                                          ? FontWeight.w700
+                                          : FontWeight.w400,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'member',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.person_outline_rounded,
+                                    size: 18,
+                                    color: m.role == HouseholdRole.member
+                                        ? cs.primary
+                                        : null,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Adulte',
+                                    style: TextStyle(
+                                      fontWeight: m.role == HouseholdRole.member
+                                          ? FontWeight.w700
+                                          : FontWeight.w400,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'child',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.child_care_rounded,
+                                    size: 18,
+                                    color: m.role == HouseholdRole.child
+                                        ? AppColors.warning
+                                        : null,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Enfant (à valider)',
+                                    style: TextStyle(
+                                      fontWeight: m.role == HouseholdRole.child
+                                          ? FontWeight.w700
+                                          : FontWeight.w400,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const PopupMenuDivider(),
+                            const PopupMenuItem(
+                              value: 'remove',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.person_remove_outlined,
+                                    size: 18,
+                                    color: AppColors.danger,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Retirer du foyer',
+                                    style: TextStyle(color: AppColors.danger),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         )
                       : (isCurrent
                           ? Chip(
@@ -764,6 +893,246 @@ class HouseholdScreen extends ConsumerWidget {
                 );
               }).toList(),
             ),
+          ),
+          if (state.currentUserRole != HouseholdRole.owner && state.isCloudSynced) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Quitter ce foyer ?'),
+                      content: Text(
+                        'Vous n’aurez plus accès aux listes partagées de « ${household.name} ».',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Annuler'),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.danger,
+                          ),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Quitter'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok == true) {
+                    await controller.leaveHousehold();
+                  }
+                },
+                icon: const Icon(Icons.logout_rounded, size: 17, color: AppColors.danger),
+                label: const Text(
+                  'Quitter le foyer',
+                  style: TextStyle(color: AppColors.danger, fontSize: 12.5),
+                ),
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 18),
+
+          // Gestion des Personnes (utilisées dans les listes Événement / Cadeaux)
+          Builder(
+            builder: (context) {
+              final people = state.sortedCategories
+                  .where((c) => c.kind == CategoryKind.person)
+                  .toList();
+              final existingNames =
+                  people.map((c) => c.name.trim().toLowerCase()).toSet();
+              final suggestions = ShoppingCategory.suggestions
+                  .where((s) =>
+                      s.kind == CategoryKind.person &&
+                      !existingNames.contains(s.name.toLowerCase()))
+                  .toList();
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'PERSONNES (CADEAUX & ÉVÉNEMENTS)',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                            color: cs.onSurface.withValues(alpha: 0.5),
+                          ),
+                        ),
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () async {
+                          final result = await CategoryEditorSheet.show(
+                            context,
+                            initialKind: CategoryKind.person,
+                            canDelete: false,
+                          );
+                          if (result != null && result.name.trim().isNotEmpty) {
+                            controller.addCustomCategory(
+                              name: result.name,
+                              iconName: result.iconName,
+                              colorHex: result.colorHex,
+                              kind: CategoryKind.person,
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                        label: const Text('Ajouter', style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Material(
+                    color: cs.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(color: cs.outline.withValues(alpha: 0.7)),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (people.isEmpty)
+                            Text(
+                              'Aucune personne ajoutée pour le moment. Ajoutez vos proches pour trier vos listes Noël, Anniversaire ou Cadeaux.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: cs.onSurface.withValues(alpha: 0.65),
+                              ),
+                            )
+                          else
+                            for (final p in people)
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.fromHex(p.colorHex)
+                                        .withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(
+                                    p.iconData,
+                                    size: 18,
+                                    color: AppColors.fromHex(p.colorHex),
+                                  ),
+                                ),
+                                title: Text(
+                                  p.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Modifier',
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(Icons.edit_outlined, size: 18),
+                                      onPressed: () async {
+                                        final productCount = state.snapshot.products
+                                            .where((pr) => pr.defaultCategoryId == p.id)
+                                            .length;
+                                        final itemCount = state.snapshot.items
+                                            .where((it) => it.categoryId == p.id)
+                                            .length;
+                                        final res = await CategoryEditorSheet.show(
+                                          context,
+                                          existing: p,
+                                          initialKind: CategoryKind.person,
+                                          canDelete: state.snapshot.categories.length > 1,
+                                          linkedProductCount: productCount,
+                                          linkedItemCount: itemCount,
+                                        );
+                                        if (res == null) return;
+                                        if (res.deleted) {
+                                          controller.deleteCategory(p.id);
+                                        } else {
+                                          controller.updateCategory(
+                                            categoryId: p.id,
+                                            name: res.name,
+                                            iconName: res.iconName,
+                                            colorHex: res.colorHex,
+                                            kind: CategoryKind.person,
+                                          );
+                                        }
+                                      },
+                                    ),
+                                    if (state.snapshot.categories.length > 1)
+                                      IconButton(
+                                        tooltip: 'Supprimer',
+                                        visualDensity: VisualDensity.compact,
+                                        icon: const Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: AppColors.danger,
+                                        ),
+                                        onPressed: () async {
+                                          final productCount = state.snapshot.products
+                                              .where((pr) => pr.defaultCategoryId == p.id)
+                                              .length;
+                                          final itemCount = state.snapshot.items
+                                              .where((it) => it.categoryId == p.id)
+                                              .length;
+                                          final ok = await CategoryEditorSheet.confirmDelete(
+                                            context,
+                                            categoryName: p.name,
+                                            linkedProductCount: productCount,
+                                            linkedItemCount: itemCount,
+                                          );
+                                          if (ok) controller.deleteCategory(p.id);
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
+                          if (suggestions.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: suggestions.take(6).map((s) {
+                                return ActionChip(
+                                  visualDensity: VisualDensity.compact,
+                                  avatar: Icon(
+                                    ShoppingCategory.iconForName(s.iconName),
+                                    size: 14,
+                                    color: AppColors.fromHex(s.colorHex),
+                                  ),
+                                  label: Text(s.name, style: const TextStyle(fontSize: 11.5)),
+                                  onPressed: () => controller.addCustomCategory(
+                                    name: s.name,
+                                    iconName: s.iconName,
+                                    colorHex: s.colorHex,
+                                    kind: CategoryKind.person,
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
 
           const SizedBox(height: 16),

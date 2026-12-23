@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/category.dart';
 import '../../../data/models/shopping_list_item.dart';
+import '../../catalog/widgets/store_picker_widgets.dart';
 import 'item_photo_widgets.dart';
 import 'member_badge.dart';
 
@@ -15,6 +16,7 @@ class ItemEditorSheet extends StatefulWidget {
     required this.item,
     required this.categories,
     required this.addedBy,
+    this.knownStores = const [],
     required this.onSave,
     required this.onDelete,
   });
@@ -22,6 +24,7 @@ class ItemEditorSheet extends StatefulWidget {
   final ShoppingListItem item;
   final List<ShoppingCategory> categories;
   final AppUser addedBy;
+  final List<String> knownStores;
   final void Function({
     required String name,
     required String categoryId,
@@ -29,6 +32,7 @@ class ItemEditorSheet extends StatefulWidget {
     required String unit,
     String? brand,
     double? unitPrice,
+    String? store,
     String? photoUrl,
     bool? needsVote,
     String? note,
@@ -47,6 +51,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
   late double _quantity;
   late String _unit;
   late String _categoryId;
+  String? _store;
   String? _photoUrl;
   late bool _needsVote;
 
@@ -64,6 +69,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
     _quantity = widget.item.quantity;
     _unit = widget.item.unit;
     _categoryId = widget.item.categoryId;
+    _store = widget.item.store;
     _photoUrl = widget.item.photoUrl;
     _needsVote = widget.item.needsVote;
   }
@@ -212,6 +218,12 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
               ),
             ],
             const SizedBox(height: 14),
+            StoreSelectorField(
+              selectedStore: _store,
+              knownStores: widget.knownStores,
+              onChanged: (next) => setState(() => _store = next),
+            ),
+            const SizedBox(height: 14),
             ItemPhotoField(
               title: _nameCtrl.text,
               photoUrl: _photoUrl,
@@ -288,6 +300,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
                         unit: _unit,
                         brand: _brandCtrl.text,
                         unitPrice: AppUnits.parsePrice(_priceCtrl.text),
+                        store: _store,
                         photoUrl: _photoUrl,
                         needsVote: _needsVote,
                         note: _noteCtrl.text,

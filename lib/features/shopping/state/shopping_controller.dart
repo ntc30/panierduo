@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_units.dart';
@@ -221,6 +222,22 @@ class ShoppingState {
     return null;
   }
 
+  /// Magasins distincts déjà renseignés sur les articles ou les lignes de liste.
+  List<String> get knownStores {
+    final map = <String, String>{};
+    for (final p in snapshot.products) {
+      final s = p.defaultStore?.trim();
+      if (s != null && s.isNotEmpty) map.putIfAbsent(s.toLowerCase(), () => s);
+    }
+    for (final i in snapshot.items) {
+      final s = i.store?.trim();
+      if (s != null && s.isNotEmpty) map.putIfAbsent(s.toLowerCase(), () => s);
+    }
+    final list = map.values.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return list;
+  }
+
   ShoppingState copyWith({
     AppSnapshot? snapshot,
     ShoppingViewMode? mode,
@@ -253,6 +270,51 @@ class ShoppingController extends Notifier<ShoppingState> {
 
   String _newId(String prefix) =>
       _cloud != null ? _uuid.v4() : '${prefix}_${_uuid.v4().substring(0, 8)}';
+
+  static const _listsOrderPrefsKey = 'smartpanier_lists_order_v1';
+  List<String> _savedListOrder = const [];
+
+  Future<void> _loadSavedListOrder() async {
+    final prefs = await SharedPreferences.getInstance();
+    _savedListOrder = prefs.getStringList(_listsOrderPrefsKey) ?? const [];
+  }
+
+  List<ShoppingList> _applySavedListOrder(List<ShoppingList> raw) {
+    if (_savedListOrder.isEmpty) return raw;
+    final rank = <String, int>{
+      for (var i = 0; i < _savedListOrder.length; i++) _savedListOrder[i]: i,
+    };
+    final sorted = [...raw];
+    sorted.sort((a, b) {
+      final ra = rank[a.id] ?? 9999;
+      final rb = rank[b.id] ?? 9999;
+      return ra.compareTo(rb);
+    });
+    return sorted;
+  }
+
+  /// Réorganise l'ordre d'affichage des listes actives (drag & drop haut/bas).
+  void reorderActiveLists(int oldIndex, int newIndex) {
+    final actives = [...state.activeLists];
+    if (oldIndex < 0 ||
+        oldIndex >= actives.length ||
+        newIndex < 0 ||
+        newIndex >= actives.length) {
+      return;
+    }
+    final moved = actives.removeAt(oldIndex);
+    actives.insert(newIndex, moved);
+    final archived = state.archivedLists;
+    final reorderedAll = [...actives, ...archived];
+    _savedListOrder = reorderedAll.map((l) => l.id).toList();
+    unawaited(AppHaptics.light());
+    _commit(state.snapshot.copyWith(lists: reorderedAll));
+    unawaited(
+      SharedPreferences.getInstance().then(
+        (prefs) => prefs.setStringList(_listsOrderPrefsKey, _savedListOrder),
+      ),
+    );
+  }
 
   @override
   ShoppingState build() {
@@ -299,6 +361,7 @@ class ShoppingController extends Notifier<ShoppingState> {
   }
 
   Future<void> _loadInitial() async {
+    await _loadSavedListOrder();
     final loaded = await _repo.loadSnapshot();
     if (_cloud != null) {
       // En mode Supabase, ne jamais afficher de cache si personne n'est connecté
@@ -367,12 +430,14 @@ class ShoppingController extends Notifier<ShoppingState> {
   }
 
   void _commit(AppSnapshot next, {String? syncEvent}) {
+    final orderedLists = _applySavedListOrder(next.lists);
+    final orderedNext = next.copyWith(lists: orderedLists);
     state = state.copyWith(
-      snapshot: next,
+      snapshot: orderedNext,
       lastSyncEvent: syncEvent,
       clearSyncEvent: syncEvent == null,
     );
-    unawaited(_repo.saveSnapshot(next));
+    unawaited(_repo.saveSnapshot(orderedNext));
   }
 
   void setViewMode(ShoppingViewMode mode) {
@@ -568,6 +633,7 @@ class ShoppingController extends Notifier<ShoppingState> {
     String unit = 'pièce',
     String? brand,
     double? unitPrice,
+    String? store,
     String? note,
     String? productId,
     String? addedByUserId,
@@ -604,6 +670,7 @@ class ShoppingController extends Notifier<ShoppingState> {
           defaultQuantity: quantity,
           brand: (brand != null && brand.trim().isNotEmpty) ? brand.trim() : null,
           defaultPrice: unitPrice,
+          defaultStore: (store != null && store.trim().isNotEmpty) ? store.trim() : null,
           purchaseCount: 0,
         );
         products.add(linkedProduct);
@@ -615,6 +682,9 @@ class ShoppingController extends Notifier<ShoppingState> {
         ? brand.trim()
         : linkedProduct?.brand;
     final resolvedPrice = unitPrice ?? linkedProduct?.defaultPrice;
+    final resolvedStore = (store != null && store.trim().isNotEmpty)
+        ? store.trim()
+        : linkedProduct?.defaultStore;
     final resolvedPhoto = linkedProduct?.photoUrl;
 
     final items = [...state.snapshot.items];
@@ -633,6 +703,7 @@ class ShoppingController extends Notifier<ShoppingState> {
         quantity: current.quantity + quantity,
         brand: resolvedBrand ?? current.brand,
         unitPrice: resolvedPrice ?? current.unitPrice,
+        store: resolvedStore ?? current.store,
         photoUrl: resolvedPhoto ?? current.photoUrl,
         note: (note != null && note.trim().isNotEmpty) ? note.trim() : current.note,
       );
@@ -648,6 +719,7 @@ class ShoppingController extends Notifier<ShoppingState> {
         unit: unit,
         brand: resolvedBrand,
         unitPrice: resolvedPrice,
+        store: resolvedStore,
         photoUrl: resolvedPhoto,
         note: (note != null && note.trim().isNotEmpty) ? note.trim() : null,
         addedByUserId: actorId,
@@ -767,6 +839,9 @@ class ShoppingController extends Notifier<ShoppingState> {
   }
 
   void updateMemberRole(String userId, HouseholdRole newRole) {
+    final targetMember =
+        state.snapshot.members.where((m) => m.userId == userId).firstOrNull;
+    if (targetMember == null || targetMember.role == HouseholdRole.owner) return;
     final members = state.snapshot.members
         .map((m) => m.userId == userId ? m.copyWith(role: newRole) : m)
         .toList();
@@ -782,6 +857,37 @@ class ShoppingController extends Notifier<ShoppingState> {
         role: newRole,
       ));
     }
+  }
+
+  void removeMember(String userId) {
+    final targetMember =
+        state.snapshot.members.where((m) => m.userId == userId).firstOrNull;
+    if (targetMember == null || targetMember.role == HouseholdRole.owner) return;
+    final name = state.userById(userId).displayName;
+    final members =
+        state.snapshot.members.where((m) => m.userId != userId).toList();
+    unawaited(AppHaptics.medium());
+    _commit(
+      state.snapshot.copyWith(members: members),
+      syncEvent: '$name retiré du foyer',
+    );
+    if (_cloud != null) {
+      unawaited(_cloud!.removeMember(
+        householdId: state.snapshot.household.id,
+        userId: userId,
+      ));
+    }
+  }
+
+  Future<void> leaveHousehold() async {
+    final uid = state.snapshot.currentUserId;
+    final hhId = state.snapshot.household.id;
+    if (_cloud != null) {
+      await _cloud!.removeMember(householdId: hhId, userId: uid);
+      _cloud!.unsubscribe();
+    }
+    await _repo.resetDemoData();
+    await ref.read(authControllerProvider.notifier).signOut();
   }
 
   void markAllNotificationsRead() {
@@ -908,9 +1014,11 @@ class ShoppingController extends Notifier<ShoppingState> {
           ownerId: target.ownerId,
           visibility: target.visibility,
           name: target.name,
+          kind: target.kind,
           status: ShoppingListStatus.active,
           scheduledDate: nextDate,
           recurrence: target.recurrence,
+          colorHex: target.colorHex,
           createdAt: now,
         );
         lists.insert(0, nextOccurrence);
@@ -929,6 +1037,8 @@ class ShoppingController extends Notifier<ShoppingState> {
               unit: s.unit,
               brand: s.brand,
               unitPrice: s.unitPrice,
+              store: s.store,
+              photoUrl: s.photoUrl,
               note: s.note,
               addedByUserId: state.snapshot.currentUserId,
               createdAt: now,
@@ -1058,6 +1168,8 @@ class ShoppingController extends Notifier<ShoppingState> {
     required String unit,
     String? brand,
     double? unitPrice,
+    String? store,
+    bool updateStore = false,
     String? photoUrl,
     bool updatePhoto = false,
     bool? needsVote,
@@ -1069,6 +1181,7 @@ class ShoppingController extends Notifier<ShoppingState> {
 
     final trimmedNote = note?.trim();
     final trimmedBrand = brand?.trim();
+    final trimmedStore = store?.trim();
     final updated = items[idx].copyWith(
       name: name.trim().isEmpty ? items[idx].name : name.trim(),
       categoryId: categoryId,
@@ -1080,6 +1193,10 @@ class ShoppingController extends Notifier<ShoppingState> {
       clearBrand: trimmedBrand == null || trimmedBrand.isEmpty,
       unitPrice: unitPrice,
       clearPrice: unitPrice == null,
+      store: updateStore
+          ? ((trimmedStore != null && trimmedStore.isNotEmpty) ? trimmedStore : null)
+          : items[idx].store,
+      clearStore: updateStore && (trimmedStore == null || trimmedStore.isEmpty),
       photoUrl: updatePhoto ? photoUrl : items[idx].photoUrl,
       clearPhoto: updatePhoto && (photoUrl == null || photoUrl.isEmpty),
       needsVote: needsVote ?? items[idx].needsVote,
@@ -1088,19 +1205,25 @@ class ShoppingController extends Notifier<ShoppingState> {
     );
     items[idx] = updated;
 
-    // Synchronise aussi le rayon/unité/marque/prix/photo par défaut du produit lié
+    // Synchronise aussi le rayon/unité/marque/prix/magasin/photo par défaut du produit lié
+    // (ne remplace jamais le rayon catalogue par une catégorie Personne / Événement).
     final products = [...state.snapshot.products];
+    final targetCatKind = state.categoryById(updated.categoryId).kind;
     if (updated.productId != null) {
       final pIdx = products.indexWhere((p) => p.id == updated.productId);
       if (pIdx >= 0) {
         products[pIdx] = products[pIdx].copyWith(
-          defaultCategoryId: updated.categoryId,
+          defaultCategoryId: targetCatKind == CategoryKind.aisle
+              ? updated.categoryId
+              : products[pIdx].defaultCategoryId,
           defaultUnit: updated.unit,
           defaultQuantity: updated.quantity,
           brand: updated.brand,
           clearBrand: updated.brand == null,
           defaultPrice: updated.unitPrice,
           clearPrice: updated.unitPrice == null,
+          defaultStore: updateStore ? updated.store : products[pIdx].defaultStore,
+          clearStore: updateStore && updated.store == null,
           photoUrl: updatePhoto ? updated.photoUrl : products[pIdx].photoUrl,
           clearPhoto: updatePhoto && updated.photoUrl == null,
         );
@@ -1154,20 +1277,34 @@ class ShoppingController extends Notifier<ShoppingState> {
     }
   }
 
-  /// Demande ou retire une validation par vote (pouce vert / pouce rouge).
-  void toggleItemNeedsVote(String itemId, bool needsVote) {
+  /// Demande ou retire une validation par vote (pouce vert / pouce rouge),
+  /// optionnellement adressée à un membre précis (`targetUserId`).
+  void toggleItemNeedsVote(
+    String itemId,
+    bool needsVote, {
+    String? targetUserId,
+  }) {
     final items = [...state.snapshot.items];
     final idx = items.indexWhere((i) => i.id == itemId);
     if (idx < 0) return;
-    final updated = items[idx].copyWith(needsVote: needsVote);
+    final updated = items[idx].copyWith(
+      needsVote: needsVote,
+      voteTargetUserId: needsVote ? targetUserId : null,
+      clearVoteTarget: !needsVote || targetUserId == null,
+    );
     items[idx] = updated;
+
+    final targetName =
+        targetUserId != null ? state.userById(targetUserId).displayName : null;
 
     final notifs = [...state.snapshot.notifications];
     HouseholdNotification? createdNotif;
     if (needsVote) {
       createdNotif = _buildNotification(
         type: 'approval_needed',
-        title: '${state.currentUser.displayName} demande votre avis : ${updated.name}',
+        title: targetName != null
+            ? '${state.currentUser.displayName} demande l’avis de $targetName : ${updated.name}'
+            : '${state.currentUser.displayName} demande votre avis : ${updated.name}',
         body: 'Votez 👍 ou 👎 dans la liste',
         listId: updated.listId,
       );
@@ -1177,7 +1314,11 @@ class ShoppingController extends Notifier<ShoppingState> {
     unawaited(AppHaptics.light());
     _commit(
       state.snapshot.copyWith(items: items, notifications: notifs),
-      syncEvent: needsVote ? 'Demande d’avis envoyée 👍👎' : null,
+      syncEvent: needsVote
+          ? (targetName != null
+              ? 'Avis demandé à $targetName 👍👎'
+              : 'Demande d’avis envoyée 👍👎')
+          : null,
     );
     if (_cloud != null) {
       unawaited(_cloud!.upsertItem(updated));
@@ -1256,6 +1397,7 @@ class ShoppingController extends Notifier<ShoppingState> {
     String defaultUnit = 'pièce',
     String? brand,
     double? defaultPrice,
+    String? defaultStore,
     String? photoUrl,
     bool isFavorite = false,
   }) {
@@ -1263,6 +1405,9 @@ class ShoppingController extends Notifier<ShoppingState> {
     if (trimmed.isEmpty) return null;
     final cleanBrand = (brand != null && brand.trim().isNotEmpty)
         ? brand.trim()
+        : null;
+    final cleanStore = (defaultStore != null && defaultStore.trim().isNotEmpty)
+        ? defaultStore.trim()
         : null;
     final cleanPhoto = (photoUrl != null && photoUrl.isNotEmpty)
         ? photoUrl
@@ -1281,6 +1426,8 @@ class ShoppingController extends Notifier<ShoppingState> {
         clearBrand: cleanBrand == null,
         defaultPrice: defaultPrice,
         clearPrice: defaultPrice == null,
+        defaultStore: cleanStore,
+        clearStore: cleanStore == null,
         photoUrl: cleanPhoto,
         clearPhoto: cleanPhoto == null,
         isFavorite: isFavorite,
@@ -1306,6 +1453,7 @@ class ShoppingController extends Notifier<ShoppingState> {
       defaultQuantity: 1,
       brand: cleanBrand,
       defaultPrice: defaultPrice,
+      defaultStore: cleanStore,
       photoUrl: cleanPhoto,
       isFavorite: isFavorite,
       purchaseCount: 0,
@@ -1326,6 +1474,7 @@ class ShoppingController extends Notifier<ShoppingState> {
     required String defaultUnit,
     String? brand,
     double? defaultPrice,
+    String? defaultStore,
     String? photoUrl,
     required bool isFavorite,
   }) {
@@ -1334,9 +1483,15 @@ class ShoppingController extends Notifier<ShoppingState> {
     final cleanBrand = (brand != null && brand.trim().isNotEmpty)
         ? brand.trim()
         : null;
+    final cleanStore = (defaultStore != null && defaultStore.trim().isNotEmpty)
+        ? defaultStore.trim()
+        : null;
     final cleanPhoto = (photoUrl != null && photoUrl.isNotEmpty)
         ? photoUrl
         : null;
+    final targetBefore =
+        state.snapshot.products.where((p) => p.id == productId).firstOrNull;
+    final oldNameLower = targetBefore?.name.trim().toLowerCase() ?? trimmed.toLowerCase();
     Product? updated;
     final products = state.snapshot.products.map((p) {
       if (p.id != productId) return p;
@@ -1348,19 +1503,55 @@ class ShoppingController extends Notifier<ShoppingState> {
         clearBrand: cleanBrand == null,
         defaultPrice: defaultPrice,
         clearPrice: defaultPrice == null,
+        defaultStore: cleanStore,
+        clearStore: cleanStore == null,
         photoUrl: cleanPhoto,
         clearPhoto: cleanPhoto == null,
         isFavorite: isFavorite,
       );
       return updated!;
     }).toList();
+
+    // Propage immédiatement les modifications (magasin, marque, prix, photo, nom, rayon
+    // hors listes Événement) aux articles non cochés déjà présents dans les listes actives.
+    final activeListById = {
+      for (final l in state.activeLists) l.id: l,
+    };
+    final changedItems = <ShoppingListItem>[];
+    final items = state.snapshot.items.map((it) {
+      final list = activeListById[it.listId];
+      if (list == null || it.isChecked) return it;
+      final matches = it.productId == productId ||
+          (it.productId == null && it.name.trim().toLowerCase() == oldNameLower);
+      if (!matches) return it;
+      final synced = it.copyWith(
+        name: trimmed,
+        categoryId: list.isEvent ? it.categoryId : categoryId,
+        brand: cleanBrand,
+        clearBrand: cleanBrand == null,
+        unitPrice: defaultPrice,
+        clearPrice: defaultPrice == null,
+        store: cleanStore,
+        clearStore: cleanStore == null,
+        photoUrl: cleanPhoto,
+        clearPhoto: cleanPhoto == null,
+      );
+      changedItems.add(synced);
+      return synced;
+    }).toList();
+
     unawaited(AppHaptics.medium());
     _commit(
-      state.snapshot.copyWith(products: products),
-      syncEvent: 'Article « $trimmed » modifié',
+      state.snapshot.copyWith(products: products, items: items),
+      syncEvent: changedItems.isNotEmpty
+          ? 'Article « $trimmed » mis à jour (${changedItems.length} dans vos listes)'
+          : 'Article « $trimmed » modifié',
     );
     if (_cloud != null && updated != null) {
       unawaited(_cloud!.upsertProduct(updated!));
+      for (final it in changedItems) {
+        unawaited(_cloud!.upsertItem(it));
+      }
     }
   }
 
@@ -1420,14 +1611,33 @@ class ShoppingController extends Notifier<ShoppingState> {
     final target =
         state.snapshot.products.where((p) => p.id == productId).firstOrNull;
     if (target == null) return;
+    final targetName = target.name.trim().toLowerCase();
     final products =
         state.snapshot.products.where((p) => p.id != productId).toList();
+    final removedItems = state.snapshot.items
+        .where((i) =>
+            i.productId == productId ||
+            (i.productId == null && i.name.trim().toLowerCase() == targetName))
+        .toList();
+    final removedIds = removedItems.map((i) => i.id).toSet();
+    final remainingItems =
+        state.snapshot.items.where((i) => !removedIds.contains(i.id)).toList();
+
     unawaited(AppHaptics.medium());
     _commit(
-      state.snapshot.copyWith(products: products),
-      syncEvent: 'Article « ${target.name} » supprimé',
+      state.snapshot.copyWith(products: products, items: remainingItems),
+      syncEvent: removedItems.isNotEmpty
+          ? '« ${target.name} » supprimé (${removedItems.length} retiré${removedItems.length > 1 ? 's' : ''} des listes)'
+          : 'Article « ${target.name} » supprimé',
     );
-    if (_cloud != null) unawaited(_cloud!.deleteProduct(productId));
+    if (_cloud != null) {
+      unawaited(
+        _cloud!.deleteProduct(
+          productId,
+          linkedItemIds: removedIds.toList(),
+        ),
+      );
+    }
   }
 
   void uncheckAllInActiveList() {
@@ -1688,9 +1898,12 @@ class ShoppingController extends Notifier<ShoppingState> {
     if (target == null) return false;
 
     final remaining = sorted.where((c) => c.id != categoryId).toList();
-    final fallback = remaining.firstWhere(
-      (c) => c.name.toLowerCase().contains('épicerie'),
-      orElse: () => remaining.first,
+    final sameKind = remaining.where((c) => c.kind == target.kind).toList();
+    final fallbackPool = sameKind.isNotEmpty ? sameKind : remaining;
+    final fallback = fallbackPool.firstWhere(
+      (c) => target.kind == CategoryKind.aisle &&
+          c.name.toLowerCase().contains('épicerie'),
+      orElse: () => fallbackPool.first,
     );
 
     final reindexed = [
@@ -1720,7 +1933,9 @@ class ShoppingController extends Notifier<ShoppingState> {
         products: products,
         items: items,
       ),
-      syncEvent: 'Rayon « ${target.name} » supprimé',
+      syncEvent: target.kind == CategoryKind.person
+          ? 'Personne « ${target.name} » supprimée'
+          : 'Rayon « ${target.name} » supprimé',
     );
 
     if (_cloud != null) {

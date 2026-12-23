@@ -320,6 +320,7 @@ class SupabaseSyncService {
         defaultQuantity: (p['default_quantity'] as num?)?.toDouble() ?? 1,
         brand: p['brand'] as String?,
         defaultPrice: (p['default_price'] as num?)?.toDouble(),
+        defaultStore: p['default_store'] as String?,
         photoUrl: p['photo_url'] as String?,
         isFavorite: p['is_favorite'] as bool? ?? false,
         purchaseCount: (p['purchase_count'] as num?)?.toInt() ?? 0,
@@ -344,6 +345,7 @@ class SupabaseSyncService {
         unit: i['unit'] as String? ?? 'pièce',
         brand: i['brand'] as String?,
         unitPrice: (i['unit_price'] as num?)?.toDouble(),
+        store: i['store'] as String?,
         photoUrl: i['photo_url'] as String?,
         note: i['note'] as String?,
         addedByUserId: i['added_by_user_id'] as String,
@@ -363,6 +365,7 @@ class SupabaseSyncService {
             ? DateTime.tryParse(i['approved_at'] as String)
             : null,
         needsVote: i['needs_vote'] as bool? ?? false,
+        voteTargetUserId: i['vote_target_user_id'] as String?,
         votes: ShoppingListItem.parseVotes(i['votes']),
       );
     }).toList();
@@ -512,6 +515,7 @@ class SupabaseSyncService {
     try {
       await _client.from('products').upsert({
         ...base,
+        'default_store': product.defaultStore,
         'photo_url': product.photoUrl,
       });
     } catch (_) {
@@ -523,7 +527,18 @@ class SupabaseSyncService {
     }
   }
 
-  Future<void> deleteProduct(String productId) async {
+  Future<void> deleteProduct(
+    String productId, {
+    List<String> linkedItemIds = const [],
+  }) async {
+    try {
+      for (final itemId in linkedItemIds) {
+        await _client.from('shopping_list_items').delete().eq('id', itemId);
+      }
+      await _client.from('shopping_list_items').delete().eq('product_id', productId);
+    } catch (e) {
+      debugPrint('Supabase deleteProduct linked items error: $e');
+    }
     try {
       await _client.from('products').delete().eq('id', productId);
     } catch (e) {
@@ -589,8 +604,10 @@ class SupabaseSyncService {
     try {
       await _client.from('shopping_list_items').upsert({
         ...base,
+        'store': item.store,
         'photo_url': item.photoUrl,
         'needs_vote': item.needsVote,
+        'vote_target_user_id': item.voteTargetUserId,
         'votes': item.votes,
       });
     } catch (_) {
@@ -720,6 +737,21 @@ class SupabaseSyncService {
           .eq('user_id', userId);
     } catch (e) {
       debugPrint('Supabase updateMemberRole error: $e');
+    }
+  }
+
+  Future<void> removeMember({
+    required String householdId,
+    required String userId,
+  }) async {
+    try {
+      await _client
+          .from('household_members')
+          .delete()
+          .eq('household_id', householdId)
+          .eq('user_id', userId);
+    } catch (e) {
+      debugPrint('Supabase removeMember error: $e');
     }
   }
 

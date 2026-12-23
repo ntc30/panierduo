@@ -43,9 +43,13 @@ class _PdfExportSheetState extends ConsumerState<PdfExportSheet> {
 
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-        child: Column(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -156,6 +160,7 @@ class _PdfExportSheetState extends ConsumerState<PdfExportSheet> {
               ],
             ),
           ],
+        ),
         ),
       ),
     );

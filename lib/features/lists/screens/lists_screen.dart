@@ -369,31 +369,42 @@ class ListsScreen extends ConsumerWidget {
               child: Text('Aucune liste active. Créez-en une pour commencer.'),
             )
           else
-            for (final list in activeLists)
-              _ListCard(
-                list: list,
-                isSelected: list.id == state.activeList?.id,
-                itemsCount: state.itemsForList(list.id).length,
-                checkedCount:
-                    state.itemsForList(list.id).where((i) => i.isChecked).length,
-                dateLabel: list.scheduledDate != null
-                    ? _formatDate(list.scheduledDate!)
-                    : null,
-                onTap: () {
-                  controller.selectList(list.id);
-                  onListSelected();
-                },
-                onSchedule: () => _openScheduleSheet(context, ref, list),
-                onComplete: () => controller.completeList(list.id),
-                onToggleArchive: () => controller.toggleArchiveList(list.id),
-                onDelete: canDelete(list)
-                    ? () async {
-                        if (await _confirmDelete(context, list)) {
-                          controller.deleteList(list.id);
+            ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              itemCount: activeLists.length,
+              onReorderItem: controller.reorderActiveLists,
+              itemBuilder: (context, index) {
+                final list = activeLists[index];
+                return _ListCard(
+                  key: ValueKey('active_list_${list.id}'),
+                  list: list,
+                  dragIndex: activeLists.length > 1 ? index : null,
+                  isSelected: list.id == state.activeList?.id,
+                  itemsCount: state.itemsForList(list.id).length,
+                  checkedCount:
+                      state.itemsForList(list.id).where((i) => i.isChecked).length,
+                  dateLabel: list.scheduledDate != null
+                      ? _formatDate(list.scheduledDate!)
+                      : null,
+                  onTap: () {
+                    controller.selectList(list.id);
+                    onListSelected();
+                  },
+                  onSchedule: () => _openScheduleSheet(context, ref, list),
+                  onComplete: () => controller.completeList(list.id),
+                  onToggleArchive: () => controller.toggleArchiveList(list.id),
+                  onDelete: canDelete(list)
+                      ? () async {
+                          if (await _confirmDelete(context, list)) {
+                            controller.deleteList(list.id);
+                          }
                         }
-                      }
-                    : null,
-              ),
+                      : null,
+                );
+              },
+            ),
           if (archivedLists.isNotEmpty) ...[
             const SizedBox(height: 22),
             Text(
@@ -440,7 +451,9 @@ class ListsScreen extends ConsumerWidget {
 
 class _ListCard extends StatelessWidget {
   const _ListCard({
+    super.key,
     required this.list,
+    this.dragIndex,
     required this.isSelected,
     required this.itemsCount,
     required this.checkedCount,
@@ -453,6 +466,7 @@ class _ListCard extends StatelessWidget {
   });
 
   final ShoppingList list;
+  final int? dragIndex;
   final bool isSelected;
   final int itemsCount;
   final int checkedCount;
@@ -533,95 +547,121 @@ class _ListCard extends StatelessWidget {
                                   ? cs.primary
                                   : cs.onSurface.withValues(alpha: 0.7)),
                         ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            list.name,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: list.isArchived
-                                  ? cs.onSurface.withValues(alpha: 0.6)
-                                  : cs.onSurface,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              list.name,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: list.isArchived
+                                    ? cs.onSurface.withValues(alpha: 0.6)
+                                    : cs.onSurface,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            [
-                              if (list.isEvent) 'Événement',
-                              '$checkedCount/$itemsCount article${itemsCount > 1 ? 's' : ''}',
-                              ?dateLabel,
-                              if (list.isRecurring) list.recurrence.shortLabel,
-                            ].join(' • '),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: cs.onSurface.withValues(alpha: 0.65),
+                            const SizedBox(height: 2),
+                            Text(
+                              [
+                                if (list.isEvent) 'Événement',
+                                '$checkedCount/$itemsCount article${itemsCount > 1 ? 's' : ''}',
+                                ?dateLabel,
+                                if (list.isRecurring) list.recurrence.shortLabel,
+                              ].join(' • '),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurface.withValues(alpha: 0.65),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Imprimer / Partager PDF',
-                      icon: Icon(
-                        Icons.picture_as_pdf_outlined,
-                        size: 18,
-                        color: cs.onSurface.withValues(alpha: 0.65),
-                      ),
-                      onPressed: () => showModalBottomSheet(
-                        context: context,
-                        builder: (_) => PdfExportSheet(list: list),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Planifier / Récurrence',
-                      icon: Icon(
-                        list.isRecurring
-                            ? Icons.repeat_rounded
-                            : Icons.calendar_today_outlined,
-                        size: 18,
-                        color: (dateLabel != null || list.isRecurring)
-                            ? cs.primary
-                            : cs.onSurface.withValues(alpha: 0.6),
-                      ),
-                      onPressed: onSchedule,
-                    ),
-                    if (!list.isArchived && onComplete != null)
-                      IconButton(
-                        tooltip: 'Terminer les courses',
-                        icon: Icon(
-                          Icons.task_alt_rounded,
-                          size: 20,
-                          color: cs.primary,
+                          ],
                         ),
-                        onPressed: onComplete,
                       ),
-                    if (list.isArchived)
+                      if (dragIndex != null)
+                        ReorderableDragStartListener(
+                          index: dragIndex!,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 6, right: 2, top: 6, bottom: 6),
+                            child: Icon(
+                              Icons.drag_handle_rounded,
+                              size: 22,
+                              color: cs.onSurface.withValues(alpha: 0.5),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
                       IconButton(
-                        tooltip: 'Restaurer',
+                        tooltip: 'Imprimer / Partager PDF',
+                        visualDensity: VisualDensity.compact,
                         icon: Icon(
-                          Icons.unarchive_outlined,
-                          size: 20,
+                          Icons.picture_as_pdf_outlined,
+                          size: 18,
                           color: cs.onSurface.withValues(alpha: 0.65),
                         ),
-                        onPressed: onToggleArchive,
-                      ),
-                    if (onDelete != null)
-                      IconButton(
-                        tooltip: 'Supprimer',
-                        icon: Icon(
-                          Icons.delete_outline_rounded,
-                          size: 20,
-                          color: AppColors.danger.withValues(alpha: 0.85),
+                        onPressed: () => showModalBottomSheet(
+                          context: context,
+                          isScrollControlled: true,
+                          builder: (_) => PdfExportSheet(list: list),
                         ),
-                        onPressed: onDelete,
                       ),
-                  ],
-                ),
+                      IconButton(
+                        tooltip: 'Planifier / Récurrence',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          list.isRecurring
+                              ? Icons.repeat_rounded
+                              : Icons.calendar_today_outlined,
+                          size: 18,
+                          color: (dateLabel != null || list.isRecurring)
+                              ? cs.primary
+                              : cs.onSurface.withValues(alpha: 0.6),
+                        ),
+                        onPressed: onSchedule,
+                      ),
+                      if (!list.isArchived && onComplete != null)
+                        IconButton(
+                          tooltip: 'Terminer les courses',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Icons.task_alt_rounded,
+                            size: 20,
+                            color: cs.primary,
+                          ),
+                          onPressed: onComplete,
+                        ),
+                      if (list.isArchived)
+                        IconButton(
+                          tooltip: 'Restaurer',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Icons.unarchive_outlined,
+                            size: 20,
+                            color: cs.onSurface.withValues(alpha: 0.65),
+                          ),
+                          onPressed: onToggleArchive,
+                        ),
+                      if (onDelete != null)
+                        IconButton(
+                          tooltip: 'Supprimer',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 20,
+                            color: AppColors.danger.withValues(alpha: 0.85),
+                          ),
+                          onPressed: onDelete,
+                        ),
+                    ],
+                  ),
               ],
             ),
           ),

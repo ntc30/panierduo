@@ -363,6 +363,7 @@ class PdfExportService {
   }) {
     final lineTotal = AppUnits.lineTotal(item.quantity, item.unit, item.unitPrice);
     final metaParts = <String>[
+      if (item.store != null && item.store!.isNotEmpty) item.store!,
       if (item.brand != null && item.brand!.isNotEmpty) item.brand!,
       if (item.note != null && item.note!.isNotEmpty) item.note!,
     ];

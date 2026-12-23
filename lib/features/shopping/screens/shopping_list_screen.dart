@@ -14,6 +14,7 @@ import '../../../data/models/shopping_list_item.dart';
 import '../../catalog/screens/catalog_screen.dart';
 import '../../catalog/widgets/category_editor_sheet.dart';
 import '../../catalog/widgets/category_section_header.dart';
+import '../../catalog/widgets/store_picker_widgets.dart';
 import '../state/shopping_controller.dart';
 import '../widgets/item_editor_sheet.dart';
 import '../widgets/item_photo_widgets.dart';
@@ -32,6 +33,8 @@ class ShoppingListScreen extends ConsumerStatefulWidget {
 
 class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   String _selectedCategoryId = 'all';
+  String _selectedStore = 'all';
+  String? _lastActiveListId;
   final Set<String> _collapsedCategoryIds = {};
   final Set<String> _animatingOutIds = {};
   ShoppingViewMode? _lastWakelockMode;
@@ -105,6 +108,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
         item: item,
         categories: editorCategories,
         addedBy: state.userById(item.addedByUserId),
+        knownStores: state.knownStores,
         onSave: ({
           required name,
           required categoryId,
@@ -112,6 +116,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
           required unit,
           brand,
           unitPrice,
+          store,
           photoUrl,
           needsVote,
           note,
@@ -124,6 +129,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
             unit: unit,
             brand: brand,
             unitPrice: unitPrice,
+            store: store,
+            updateStore: true,
             photoUrl: photoUrl,
             updatePhoto: true,
             needsVote: needsVote,
@@ -180,26 +187,29 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       isScrollControlled: true,
       builder: (ctx) => Consumer(
         builder: (ctx, sheetRef, _) {
-          final existingNames = sheetRef
+          final existingPeople = sheetRef
               .watch(shoppingControllerProvider)
-              .snapshot
-              .categories
+              .sortedCategories
               .where((c) => c.kind == CategoryKind.person)
+              .toList();
+          final existingNames = existingPeople
               .map((c) => c.name.trim().toLowerCase())
               .toSet();
           final suggestions = ShoppingCategory.suggestions
-              .where((s) => s.kind == CategoryKind.person)
+              .where((s) =>
+                  s.kind == CategoryKind.person &&
+                  !existingNames.contains(s.name.toLowerCase()))
               .toList();
           return SafeArea(
             top: false,
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Ajouter une personne',
+                    'Personnes de la liste',
                     style: Theme.of(ctx).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 4),
@@ -207,31 +217,134 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                     'Pour regrouper vos idées cadeaux ou achats par personne dans cette liste.',
                     style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(fontSize: 12.5),
                   ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: suggestions.map((s) {
-                      final added = existingNames.contains(s.name.toLowerCase());
-                      final c = AppColors.fromHex(s.colorHex);
-                      return ActionChip(
-                        avatar: Icon(
-                          added ? Icons.check_circle_rounded : ShoppingCategory.iconForName(s.iconName),
-                          size: 16,
-                          color: added ? Theme.of(ctx).colorScheme.primary : c,
+                  if (existingPeople.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Déjà ajoutées (${existingPeople.length})',
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontSize: 13),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final p in existingPeople)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: AppColors.fromHex(p.colorHex).withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            p.iconData,
+                            size: 18,
+                            color: AppColors.fromHex(p.colorHex),
+                          ),
                         ),
-                        label: Text(s.name),
-                        onPressed: added
-                            ? null
-                            : () => controller.addCustomCategory(
-                                  name: s.name,
-                                  iconName: s.iconName,
-                                  colorHex: s.colorHex,
-                                  kind: CategoryKind.person,
+                        title: Text(
+                          p.name,
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                        ),
+                        onTap: () {
+                          setState(() => _selectedCategoryId = p.id);
+                          Navigator.pop(ctx);
+                        },
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Modifier',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              onPressed: () async {
+                                final s = sheetRef.read(shoppingControllerProvider);
+                                final productCount = s.snapshot.products
+                                    .where((pr) => pr.defaultCategoryId == p.id)
+                                    .length;
+                                final itemCount = s.snapshot.items
+                                    .where((it) => it.categoryId == p.id)
+                                    .length;
+                                final res = await CategoryEditorSheet.show(
+                                  ctx,
+                                  existing: p,
+                                  initialKind: CategoryKind.person,
+                                  canDelete: s.snapshot.categories.length > 1,
+                                  linkedProductCount: productCount,
+                                  linkedItemCount: itemCount,
+                                );
+                                if (res == null) return;
+                                if (res.deleted) {
+                                  controller.deleteCategory(p.id);
+                                } else {
+                                  controller.updateCategory(
+                                    categoryId: p.id,
+                                    name: res.name,
+                                    iconName: res.iconName,
+                                    colorHex: res.colorHex,
+                                    kind: CategoryKind.person,
+                                  );
+                                }
+                              },
+                            ),
+                            if (sheetRef.read(shoppingControllerProvider).snapshot.categories.length > 1)
+                              IconButton(
+                                tooltip: 'Supprimer',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 18,
+                                  color: AppColors.danger,
                                 ),
-                      );
-                    }).toList(),
-                  ),
+                                onPressed: () async {
+                                  final s = sheetRef.read(shoppingControllerProvider);
+                                  final productCount = s.snapshot.products
+                                      .where((pr) => pr.defaultCategoryId == p.id)
+                                      .length;
+                                  final itemCount = s.snapshot.items
+                                      .where((it) => it.categoryId == p.id)
+                                      .length;
+                                  final ok = await CategoryEditorSheet.confirmDelete(
+                                    ctx,
+                                    categoryName: p.name,
+                                    linkedProductCount: productCount,
+                                    linkedItemCount: itemCount,
+                                  );
+                                  if (ok) controller.deleteCategory(p.id);
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                  if (suggestions.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Suggestions rapides',
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontSize: 13),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: suggestions.map((s) {
+                        final c = AppColors.fromHex(s.colorHex);
+                        return ActionChip(
+                          avatar: Icon(
+                            ShoppingCategory.iconForName(s.iconName),
+                            size: 16,
+                            color: c,
+                          ),
+                          label: Text(s.name),
+                          onPressed: () => controller.addCustomCategory(
+                            name: s.name,
+                            iconName: s.iconName,
+                            colorHex: s.colorHex,
+                            kind: CategoryKind.person,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
@@ -265,13 +378,204 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     );
   }
 
+  void _openVoteRequestSheet(BuildContext context, ShoppingListItem item) {
+    final controller = ref.read(shoppingControllerProvider.notifier);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final state = sheetRef.watch(shoppingControllerProvider);
+          final current = state.snapshot.items.firstWhere(
+            (i) => i.id == item.id,
+            orElse: () => item,
+          );
+          final members = state.snapshot.members
+              .map((m) => state.userById(m.userId))
+              .where((u) => u.id != state.snapshot.currentUserId)
+              .toList();
+          final myVote = current.voteBy(state.snapshot.currentUserId);
+          final cs = Theme.of(ctx).colorScheme;
+
+          return SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.thumbs_up_down_rounded, color: cs.primary, size: 22),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Avis sur « ${current.name} »',
+                          style: Theme.of(ctx).textTheme.titleLarge,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Photo',
+                        onPressed: () async {
+                          final p = await pickItemPhotoWithSheet(ctx);
+                          if (p != null) {
+                            controller.updateItemPhoto(current.id, p);
+                          }
+                        },
+                        icon: Icon(
+                          current.photoUrl != null && current.photoUrl!.isNotEmpty
+                              ? Icons.photo_rounded
+                              : Icons.photo_camera_outlined,
+                          color: current.photoUrl != null && current.photoUrl!.isNotEmpty
+                              ? cs.primary
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'À qui demander la validation ?',
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        avatar: const Icon(Icons.groups_rounded, size: 16),
+                        label: const Text('Tout le foyer'),
+                        selected: current.needsVote && current.voteTargetUserId == null,
+                        onSelected: (_) {
+                          controller.toggleItemNeedsVote(current.id, true);
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                      for (final u in members)
+                        ChoiceChip(
+                          avatar: MemberBadge(
+                            user: u,
+                            compact: true,
+                            showName: false,
+                          ),
+                          label: Text(u.displayName),
+                          selected: current.needsVote && current.voteTargetUserId == u.id,
+                          onSelected: (_) {
+                            controller.toggleItemNeedsVote(
+                              current.id,
+                              true,
+                              targetUserId: u.id,
+                            );
+                            Navigator.pop(ctx);
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Mon vote',
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            backgroundColor: myVote == 'up'
+                                ? AppColors.primary.withValues(alpha: 0.14)
+                                : null,
+                            side: BorderSide(
+                              color: AppColors.primary.withValues(
+                                alpha: myVote == 'up' ? 1 : 0.45,
+                              ),
+                            ),
+                          ),
+                          onPressed: () {
+                            controller.voteOnItem(current.id, 'up');
+                            Navigator.pop(ctx);
+                          },
+                          icon: const Icon(Icons.thumb_up_rounded, size: 17),
+                          label: Text('Oui (${current.thumbsUpCount})'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                            backgroundColor: myVote == 'down'
+                                ? AppColors.danger.withValues(alpha: 0.14)
+                                : null,
+                            side: BorderSide(
+                              color: AppColors.danger.withValues(
+                                alpha: myVote == 'down' ? 1 : 0.45,
+                              ),
+                            ),
+                          ),
+                          onPressed: () {
+                            controller.voteOnItem(current.id, 'down');
+                            Navigator.pop(ctx);
+                          },
+                          icon: const Icon(Icons.thumb_down_rounded, size: 17),
+                          label: Text('Non (${current.thumbsDownCount})'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (current.needsVote || current.votes.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          controller.toggleItemNeedsVote(current.id, false);
+                          Navigator.pop(ctx);
+                        },
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                        label: const Text('Retirer la demande'),
+                      ),
+                    ),
+                  ],
+                ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _openQuickAddSheet(BuildContext context) {
+    final state = ref.read(shoppingControllerProvider);
+    final isEventList = state.activeList?.isEvent ?? false;
+    final preferredCatId = (isEventList && _selectedCategoryId != 'all')
+        ? _selectedCategoryId
+        : null;
+    final preferredStore =
+        (_selectedStore != 'all' && _selectedStore != '__none__')
+            ? _selectedStore
+            : null;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       enableDrag: false,
       showDragHandle: false,
-      builder: (_) => const _QuickAddSheet(),
+      builder: (_) => _QuickAddSheet(
+        isEventContext: isEventList,
+        preferredCategoryId: preferredCatId,
+        preferredStore: preferredStore,
+      ),
     );
   }
 
@@ -299,24 +603,70 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     final list = state.activeList;
     final inStore = state.mode == ShoppingViewMode.inStore;
 
+    // Réinitialise les filtres si on change de liste depuis Listes/Agenda
+    if (list?.id != _lastActiveListId) {
+      _lastActiveListId = list?.id;
+      _selectedCategoryId = 'all';
+      _selectedStore = 'all';
+    }
+
     _syncWakelock(state.mode);
 
     final unchecked = state.uncheckedItems;
     final checked = state.checkedItems;
     final total = unchecked.length + checked.length;
     final isEventList = list?.isEvent ?? false;
-    final usedCatIds = unchecked.map((i) => i.categoryId).toSet();
+
+    // Magasins présents dans les articles restants de la liste active
+    final storeCounts = <String, int>{};
+    var noStoreCount = 0;
+    final storeLabels = <String, String>{};
+    for (final item in unchecked) {
+      final s = item.store?.trim();
+      if (s == null || s.isEmpty) {
+        noStoreCount++;
+      } else {
+        final key = s.toLowerCase();
+        storeLabels.putIfAbsent(key, () => s);
+        storeCounts[key] = (storeCounts[key] ?? 0) + 1;
+      }
+    }
+    final activeStoreKeys = storeCounts.keys.toList()
+      ..sort((a, b) => storeLabels[a]!.toLowerCase().compareTo(storeLabels[b]!.toLowerCase()));
+    final hasAnyStoreInList = activeStoreKeys.isNotEmpty;
+    if (_selectedStore != 'all' &&
+        _selectedStore != '__none__' &&
+        !storeCounts.containsKey(_selectedStore.toLowerCase())) {
+      _selectedStore = 'all';
+    }
+    if (!hasAnyStoreInList && _selectedStore != 'all') {
+      _selectedStore = 'all';
+    }
+
+    final storeFiltered = unchecked.where((i) {
+      if (_selectedStore == 'all') return true;
+      final s = i.store?.trim();
+      if (_selectedStore == '__none__') return s == null || s.isEmpty;
+      return s != null && s.toLowerCase() == _selectedStore.toLowerCase();
+    }).toList();
+
+    final usedCatIds = storeFiltered.map((i) => i.categoryId).toSet();
     final categories = state.sortedCategories.where((c) {
       if (usedCatIds.contains(c.id)) return true;
       return isEventList ? c.kind == CategoryKind.person : c.kind == CategoryKind.aisle;
     }).toList();
+    // Si le rayon/personne filtré n'existe plus (ex: supprimé), repasse sur "Tous"
+    if (_selectedCategoryId != 'all' &&
+        !categories.any((c) => c.id == _selectedCategoryId)) {
+      _selectedCategoryId = 'all';
+    }
     final voteRequestedItems =
         unchecked.where((i) => i.needsVote || i.votes.isNotEmpty).toList();
 
-    // Filtre actif selon l'onglet rayon
+    // Filtre actif selon magasin + onglet rayon
     final filteredItems = _selectedCategoryId == 'all'
-        ? unchecked
-        : unchecked.where((i) => i.categoryId == _selectedCategoryId).toList();
+        ? [...storeFiltered]
+        : storeFiltered.where((i) => i.categoryId == _selectedCategoryId).toList();
 
     // Tri par ordre de rayon quand "Tous" est sélectionné
     if (_selectedCategoryId == 'all') {
@@ -390,6 +740,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                         tooltip: 'Imprimer / Partager PDF',
                         onPressed: () => showModalBottomSheet(
                           context: context,
+                          isScrollControlled: true,
                           builder: (_) => PdfExportSheet(list: list),
                         ),
                         icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
@@ -538,15 +889,36 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                 ),
               ),
 
-            // CARTE HERO avec anneau de progression, couleur de liste & avatars du foyer
+            // CARTE HERO avec anneau de progression, couleur de liste, swipe gauche/droite & avatars
             Builder(
               builder: (context) {
                 final accent = list?.colorHex != null
                     ? AppColors.fromHex(list!.colorHex!, fallback: cs.primary)
                     : cs.primary;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Container(
+                final lists = state.activeLists;
+                void switchByDelta(int delta) {
+                  if (_listsBarLocked || lists.length < 2 || list == null) return;
+                  final idx = lists.indexWhere((l) => l.id == list.id);
+                  if (idx < 0) return;
+                  final nextIdx = idx + delta;
+                  if (nextIdx < 0 || nextIdx >= lists.length) return;
+                  controller.selectList(lists[nextIdx].id);
+                  setState(() => _selectedCategoryId = 'all');
+                }
+                return GestureDetector(
+                  onHorizontalDragEnd: (_listsBarLocked || lists.length < 2)
+                      ? null
+                      : (details) {
+                          final v = details.primaryVelocity ?? 0;
+                          if (v < -180) {
+                            switchByDelta(1);
+                          } else if (v > 180) {
+                            switchByDelta(-1);
+                          }
+                        },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -703,7 +1075,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                   ],
                 ),
               ),
-            );
+                  ),
+                );
               },
             ),
 
@@ -834,42 +1207,149 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                       ),
                       const SizedBox(height: 8),
                       for (final vItem in voteRequestedItems)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  vItem.name,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
+                        Builder(
+                          builder: (context) {
+                            final targetId = vItem.voteTargetUserId;
+                            final targetName = targetId != null
+                                ? state.userById(targetId).displayName
+                                : null;
+                            final targetVote =
+                                targetId != null ? vItem.voteBy(targetId) : null;
+                            final statusText = targetName == null
+                                ? null
+                                : (targetVote == 'up'
+                                    ? '👍 Validé par $targetName'
+                                    : (targetVote == 'down'
+                                        ? '👎 Refusé par $targetName'
+                                        : '⏳ Avis demandé à $targetName'));
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () => _openVoteRequestSheet(context, vItem),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            vItem.name,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          if (statusText != null)
+                                            Text(
+                                              statusText,
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: targetVote == 'up'
+                                                    ? AppColors.primary
+                                                    : (targetVote == 'down'
+                                                        ? AppColors.danger
+                                                        : cs.onSurface
+                                                            .withValues(alpha: 0.65)),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                  const SizedBox(width: 6),
+                                  _VoteChip(
+                                    isUp: true,
+                                    count: vItem.thumbsUpCount,
+                                    selected:
+                                        vItem.voteBy(state.snapshot.currentUserId) == 'up',
+                                    onTap: () => controller.voteOnItem(vItem.id, 'up'),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  _VoteChip(
+                                    isUp: false,
+                                    count: vItem.thumbsDownCount,
+                                    selected:
+                                        vItem.voteBy(state.snapshot.currentUserId) == 'down',
+                                    onTap: () => controller.voteOnItem(vItem.id, 'down'),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 6),
-                              _VoteChip(
-                                isUp: true,
-                                count: vItem.thumbsUpCount,
-                                selected:
-                                    vItem.voteBy(state.snapshot.currentUserId) == 'up',
-                                onTap: () => controller.voteOnItem(vItem.id, 'up'),
-                              ),
-                              const SizedBox(width: 6),
-                              _VoteChip(
-                                isUp: false,
-                                count: vItem.thumbsDownCount,
-                                selected:
-                                    vItem.voteBy(state.snapshot.currentUserId) == 'down',
-                                onTap: () => controller.voteOnItem(vItem.id, 'down'),
-                              ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
                     ],
                   ),
+                ),
+              ),
+
+            // FILTRE PAR MAGASIN (affiché automatiquement dès qu'un article a un magasin)
+            if (hasAnyStoreInList)
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      avatar: const Icon(Icons.storefront_rounded, size: 14),
+                      label: Text('Tous (${unchecked.length})', style: const TextStyle(fontSize: 11.5)),
+                      selected: _selectedStore == 'all',
+                      onSelected: (_) => setState(() {
+                        _selectedStore = 'all';
+                        _selectedCategoryId = 'all';
+                      }),
+                    ),
+                    for (final key in activeStoreKeys)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ChoiceChip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: Icon(
+                            StoreDirectory.iconForStore(storeLabels[key]!),
+                            size: 14,
+                            color: _selectedStore.toLowerCase() == key
+                                ? cs.onPrimary
+                                : cs.primary,
+                          ),
+                          label: Text(
+                            '${storeLabels[key]!} (${storeCounts[key]})',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          selected: _selectedStore.toLowerCase() == key,
+                          selectedColor: cs.primary,
+                          labelStyle: TextStyle(
+                            fontSize: 11.5,
+                            color: _selectedStore.toLowerCase() == key
+                                ? cs.onPrimary
+                                : cs.onSurface,
+                          ),
+                          onSelected: (_) => setState(() {
+                            _selectedStore = storeLabels[key]!;
+                            _selectedCategoryId = 'all';
+                          }),
+                        ),
+                      ),
+                    if (noStoreCount > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ChoiceChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(
+                            'Sans magasin ($noStoreCount)',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          selected: _selectedStore == '__none__',
+                          onSelected: (_) => setState(() {
+                            _selectedStore = '__none__';
+                            _selectedCategoryId = 'all';
+                          }),
+                        ),
+                      ),
+                  ],
                 ),
               ),
 
@@ -882,7 +1362,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                 children: [
                   _RayonPill(
                     label: 'Tous',
-                    count: unchecked.length,
+                    count: storeFiltered.length,
                     selected: _selectedCategoryId == 'all',
                     accentColor: cs.primary,
                     onTap: () => setState(() => _selectedCategoryId = 'all'),
@@ -890,10 +1370,12 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                   for (final cat in categories)
                     Builder(
                       builder: (context) {
-                        final count = unchecked
+                        final count = storeFiltered
                             .where((i) => i.categoryId == cat.id)
                             .length;
-                        if (count == 0 && _selectedCategoryId != cat.id) {
+                        final alwaysShow =
+                            isEventList && cat.kind == CategoryKind.person;
+                        if (count == 0 && !alwaysShow && _selectedCategoryId != cat.id) {
                           return const SizedBox.shrink();
                         }
                         return Padding(
@@ -1003,10 +1485,29 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                             final orderedCats = categories
                                 .where((c) => (grouped[c.id]?.isNotEmpty ?? false))
                                 .toList();
+                            final allCollapsed = orderedCats.isNotEmpty &&
+                                orderedCats.every(
+                                  (c) => _collapsedCategoryIds.contains(c.id),
+                                );
 
                             return ListView(
                               padding: const EdgeInsets.fromLTRB(16, 2, 16, 100),
                               children: [
+                                if (orderedCats.length > 1)
+                                  CollapseAllSectionsRow(
+                                    allCollapsed: allCollapsed,
+                                    onToggleAll: () => setState(() {
+                                      if (allCollapsed) {
+                                        _collapsedCategoryIds.removeAll(
+                                          orderedCats.map((c) => c.id),
+                                        );
+                                      } else {
+                                        _collapsedCategoryIds.addAll(
+                                          orderedCats.map((c) => c.id),
+                                        );
+                                      }
+                                    }),
+                                  ),
                                 for (final cat in orderedCats) ...[
                                   CategorySectionHeader(
                                     category: cat,
@@ -1174,13 +1675,18 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                       Flexible(
                                                         child: Text(
                                                           [
+                                                            if (item.store != null &&
+                                                                item.store!.isNotEmpty)
+                                                              item.store!,
                                                             if (item.brand != null &&
                                                                 item.brand!.isNotEmpty)
                                                               item.brand!,
                                                             if (item.note != null &&
                                                                 item.note!.isNotEmpty)
                                                               item.note!,
-                                                            if ((item.brand == null ||
+                                                            if ((item.store == null ||
+                                                                    item.store!.isEmpty) &&
+                                                                (item.brand == null ||
                                                                     item.brand!.isEmpty) &&
                                                                 (item.note == null ||
                                                                     item.note!.isEmpty))
@@ -1201,42 +1707,29 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                         compact: true,
                                                         showName: false,
                                                       ),
-                                                      if (!inStore) ...[
-                                                        const SizedBox(width: 4),
-                                                        Tooltip(
-                                                          message: item.needsVote
-                                                              ? 'Retirer la demande d’avis'
-                                                              : 'Demander l’avis (👍 / 👎)',
-                                                          child: InkWell(
-                                                            borderRadius: BorderRadius.circular(8),
-                                                            onTap: () {
-                                                              final next = !item.needsVote;
-                                                              controller.toggleItemNeedsVote(item.id, next);
-                                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                                SnackBar(
-                                                                  content: Text(
-                                                                    next
-                                                                        ? 'Avis demandé sur « ${item.name} » (👍 / 👎)'
-                                                                        : 'Demande d’avis retirée',
-                                                                  ),
-                                                                  duration: const Duration(seconds: 2),
-                                                                ),
-                                                              );
-                                                            },
-                                                            child: Padding(
-                                                              padding: const EdgeInsets.all(2),
-                                                              child: Icon(
-                                                                item.needsVote || item.votes.isNotEmpty
-                                                                    ? Icons.thumbs_up_down_rounded
-                                                                    : Icons.thumbs_up_down_outlined,
-                                                                size: 14,
-                                                                color: item.needsVote || item.votes.isNotEmpty
-                                                                    ? cs.primary
-                                                                    : cs.onSurface.withValues(alpha: 0.45),
-                                                              ),
+                                                      const SizedBox(width: 4),
+                                                      Tooltip(
+                                                        message: item.needsVote || item.votes.isNotEmpty
+                                                            ? 'Voir / changer la demande d’avis'
+                                                            : 'Demander l’avis d’une personne (👍 / 👎)',
+                                                        child: InkWell(
+                                                          borderRadius: BorderRadius.circular(8),
+                                                          onTap: () => _openVoteRequestSheet(context, item),
+                                                          child: Padding(
+                                                            padding: const EdgeInsets.all(3),
+                                                            child: Icon(
+                                                              item.needsVote || item.votes.isNotEmpty
+                                                                  ? Icons.thumbs_up_down_rounded
+                                                                  : Icons.thumbs_up_down_outlined,
+                                                              size: inStore ? 17 : 14,
+                                                              color: item.needsVote || item.votes.isNotEmpty
+                                                                  ? cs.primary
+                                                                  : cs.onSurface.withValues(alpha: 0.45),
                                                             ),
                                                           ),
                                                         ),
+                                                      ),
+                                                      if (!inStore || item.needsVote) ...[
                                                         const SizedBox(width: 4),
                                                         InkWell(
                                                           borderRadius: BorderRadius.circular(8),
@@ -1287,6 +1780,12 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                         final myVote = item.voteBy(
                                                           state.snapshot.currentUserId,
                                                         );
+                                                        final targetId = item.voteTargetUserId;
+                                                        final targetName = targetId != null
+                                                            ? state.userById(targetId).displayName
+                                                            : null;
+                                                        final targetVote =
+                                                            targetId != null ? item.voteBy(targetId) : null;
                                                         return Wrap(
                                                           spacing: 6,
                                                           runSpacing: 4,
@@ -1306,7 +1805,16 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                               onTap: () => controller
                                                                   .voteOnItem(item.id, 'down'),
                                                             ),
-                                                            if (item.votes.isNotEmpty)
+                                                            if (targetName != null && targetVote == null)
+                                                              Text(
+                                                                '⏳ Avis de $targetName',
+                                                                style: TextStyle(
+                                                                  fontSize: 10.5,
+                                                                  fontWeight: FontWeight.w700,
+                                                                  color: AppColors.warning,
+                                                                ),
+                                                              )
+                                                            else if (item.votes.isNotEmpty)
                                                               Text(
                                                                 item.votes.entries
                                                                     .map((e) =>
@@ -1314,8 +1822,9 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                                     .join(' · '),
                                                                 style: TextStyle(
                                                                   fontSize: 10.5,
+                                                                  fontWeight: FontWeight.w600,
                                                                   color: cs.onSurface
-                                                                      .withValues(alpha: 0.65),
+                                                                      .withValues(alpha: 0.7),
                                                                 ),
                                                               ),
                                                           ],
@@ -1809,7 +2318,15 @@ class _RayonPill extends StatelessWidget {
 /// 2. Choisissez sa quantité avec gros boutons stables (- / +) + unité
 /// 3. Validez en 1 tap !
 class _QuickAddSheet extends ConsumerStatefulWidget {
-  const _QuickAddSheet();
+  const _QuickAddSheet({
+    this.isEventContext = false,
+    this.preferredCategoryId,
+    this.preferredStore,
+  });
+
+  final bool isEventContext;
+  final String? preferredCategoryId;
+  final String? preferredStore;
 
   @override
   ConsumerState<_QuickAddSheet> createState() => _QuickAddSheetState();
@@ -1841,12 +2358,18 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
   void _confirmAdd() {
     final p = _selectedProduct;
     if (p == null) return;
+    final addedQty = _qty;
+    final addedUnit = _unit;
+    final targetCatId = (widget.isEventContext && widget.preferredCategoryId != null)
+        ? widget.preferredCategoryId!
+        : p.defaultCategoryId;
     ref.read(shoppingControllerProvider.notifier).addItem(
           productId: p.id,
           name: p.name,
-          categoryId: p.defaultCategoryId,
-          quantity: _qty,
-          unit: _unit,
+          categoryId: targetCatId,
+          quantity: addedQty,
+          unit: addedUnit,
+          store: widget.preferredStore ?? p.defaultStore,
         );
     setState(() {
       _selectedProduct = null;
@@ -1857,7 +2380,9 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
       ..showSnackBar(
         SnackBar(
           duration: const Duration(milliseconds: 1100),
-          content: Text('« ${p.name} » (${AppUnits.formatQtyWithUnit(_qty, _unit)}) ajouté'),
+          content: Text(
+            '« ${p.name} » (${AppUnits.formatQtyWithUnit(addedQty, addedUnit)}) ajouté',
+          ),
         ),
       );
   }
@@ -1870,6 +2395,8 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
       showDragHandle: false,
       builder: (_) => ArticleCreatorSheet(
         initialName: initialName,
+        isEventContext: widget.isEventContext,
+        initialCategoryId: widget.preferredCategoryId,
         onSaved: (created) {
           if (!mounted) return;
           setState(() {
@@ -1987,7 +2514,11 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
                   child: OutlinedButton.icon(
                     onPressed: () => _openCreateInCatalog(_ctrl.text.trim()),
                     icon: const Icon(Icons.add_rounded, size: 18),
-                    label: Text('Créer « ${_ctrl.text.trim()} » (choisir sa catégorie)'),
+                    label: Text(
+                      widget.isEventContext
+                          ? 'Créer « ${_ctrl.text.trim()} » (choisir sa personne)'
+                          : 'Créer « ${_ctrl.text.trim()} » (choisir son rayon)',
+                    ),
                   ),
                 ),
               ],
@@ -2012,10 +2543,29 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
                           final orderedCats = state.sortedCategories
                               .where((c) => (grouped[c.id]?.isNotEmpty ?? false))
                               .toList();
+                          final allCollapsed = orderedCats.isNotEmpty &&
+                              orderedCats.every(
+                                (c) => _collapsedCatIds.contains(c.id),
+                              );
 
                           return ListView(
                             physics: const ClampingScrollPhysics(),
                             children: [
+                              if (orderedCats.length > 1)
+                                CollapseAllSectionsRow(
+                                  allCollapsed: allCollapsed,
+                                  onToggleAll: () => setState(() {
+                                    if (allCollapsed) {
+                                      _collapsedCatIds.removeAll(
+                                        orderedCats.map((c) => c.id),
+                                      );
+                                    } else {
+                                      _collapsedCatIds.addAll(
+                                        orderedCats.map((c) => c.id),
+                                      );
+                                    }
+                                  }),
+                                ),
                               for (final cat in orderedCats) ...[
                                 CategorySectionHeader(
                                   category: cat,
@@ -2297,12 +2847,18 @@ class _CartSheet extends ConsumerWidget {
     final cs = Theme.of(context).colorScheme;
     final checked = state.checkedItems;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
           Row(
             children: [
               Expanded(
@@ -2456,6 +3012,8 @@ class _CartSheet extends ConsumerWidget {
             ),
           ],
         ],
+          ),
+        ),
       ),
     );
   }
