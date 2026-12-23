@@ -98,6 +98,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
     final controller = ref.read(shoppingControllerProvider.notifier);
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => Consumer(
         builder: (ctx, sheetRef, _) {
           final current = sheetRef
@@ -107,12 +108,21 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
               .firstWhere((l) => l.id == list.id, orElse: () => list);
           return SafeArea(
             top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.88,
+              ),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  6,
+                  20,
+                  MediaQuery.of(ctx).viewInsets.bottom + 24,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                   Row(
                     children: [
                       Expanded(
@@ -295,12 +305,13 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
                             }
                           },
                           icon: const Icon(Icons.apple_rounded, size: 18),
-                          label: const Text('Apple / .ics'),
+                          label: const Text('Apple / iCloud'),
                         ),
                       ),
                     ],
                   ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
