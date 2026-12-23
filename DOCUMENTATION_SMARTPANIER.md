@@ -281,6 +281,7 @@ Résultat publié sur : https://github.com/ntc30/panierduo/releases/latest/downl
 6. **Environnement local** : Node `v16.15.0` (trop ancien pour `wrangler` récent) et **pas d'Android SDK local** → déploiement Web via API Cloudflare Pages Direct Upload, compilation APK via GitHub Actions.
 7. **Ne pas afficher le mot « PanierDuo » ni « SmartPanier »** dans la barre supérieure de l'onglet **Courses** (choix utilisateur pour garder la barre compacte sur mobile).
 8. **Ne pas remettre de barre de progression horizontale** à l'intérieur des cartes de **Mes listes** (choix utilisateur).
+9. **CI Android (`android-apk.yml`)** : utiliser **Java 21** (`temurin`) car AGP `9.3.1` / Lint (`image_picker_android`) appelle `List.removeLast()` (API Java 21).
 
 ---
 
