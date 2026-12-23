@@ -150,17 +150,16 @@ d:\PROGRAMMATION\Courses\
    - **Plan Free sans blocage** : 10 foyers, 20 membres/foyer, 100 listes actives, catégories personnalisées et historique illimités.
 3. **Validation par vote (Pouce vert 👍 / Pouce rouge 👎) & Notifications**
    - Les ajouts d'un profil `Enfant` (`HouseholdRole.child`) passent en `approval_status = 'pending'` dans un bandeau **À valider (X)** avec **pouce vert / pouce rouge**.
-   - Tout membre peut aussi activer **« Demander l'avis des membres »** sur un article : affiche des pastilles interactives **👍 / 👎** avec compteurs et notification temps réel.
+   - **Bouton rapide `👍👎` directement sur chaque ligne d'article** (à côté de l'appareil photo) : demande l'avis des membres en 1 tap + notification temps réel + bandeau **`Avis demandés (X)`** en haut de la liste + affichage **des prénoms de ceux qui ont voté** (`👍 Julie · 👎 Lucas`).
 4. **Photos sur les ingrédients**
    - Bouton appareil photo sur chaque ligne de liste, dans `ItemEditorSheet` et dans `ArticleCreatorSheet` (caméra ou galerie, compression JPEG 640px hors-ligne, miniature cliquable pour agrandir / remplacer / retirer).
 5. **Navigation & Barre de listes verrouillable**
    - Bouton **Précédent** (Android / navigateur) géré via `PopScope` + pile `_tabHistory` (revient à l'onglet précédent au lieu de quitter l'app).
    - Barre horizontale scrollable des listes actives en haut de **Courses** avec bouton **cadenas** (verrouille le défilement / empêche les changements accidentels).
-6. **Catégories (`Rayons`, `Personnes`, `Événements`) & Suggestions**
-   - Onglet renommé **Catégories** (au lieu de *Rayons*), conservant tous les noms de rayons existants.
-   - Filtre par groupe (`Toutes`, `Rayons`, `Personnes`, `Événements`) + bouton **Suggestions** (rayons extra, proches/personnes, **Noël**, **Anniversaire**, **Cadeaux**, mariages, fêtes, vacances…).
-   - Onglet **Suggestions** d'articles enrichi avec cadeaux, Noël et anniversaires.
-   - Éditeur : 51 icônes, 24 couleurs rapides + palette libre HSL + code `#RRGGBB`, suppression avec réaffectation.
+6. **Rayons propres & Modèles de listes Événements / Cadeaux**
+   - Onglet catalogue remis sur **`Rayons`** (uniquement les rayons de magasin : *Fruits & Légumes*, *Frais*, *Épicerie*…, avec 51 icônes, 24 couleurs + palette libre HSL + `#RRGGBB`, suppression avec réaffectation et suggestions de rayons).
+   - **`Nouvelle liste`** propose un type (`Courses` vs **`Événement / Cadeaux`**), une date optionnelle et des **modèles rapides** en 1 tap (*Courses semaine*, *Noël*, *Anniversaire*, *Cadeaux*, *Soirée / Repas*, *Barbecue*, *Vacances*, *Rentrée scolaire*).
+   - Dans une liste **`Événement / Cadeaux`**, les sections affichent les **Personnes** (*Maman*, *Papa*, *Lucas*…) avec un bouton **`+ Personne`** sur place — sans jamais polluer les listes de courses.
 7. **Thème clair par défaut & 9 arrière-plans**
    - Light mode par défaut + 6 thèmes + 9 arrière-plans `CustomPainter` (*Uni*, *Lueur douce*, *Dégradé*, *Points*, *Grille fine*, *Formes douces*, *Fruits*, *Légumes*, *Nature*).
 8. **APK `smartpanier.apk` signé**
@@ -211,6 +210,7 @@ d:\PROGRAMMATION\Courses\
 10. `household_join_requests_and_approval`
 11. `add_missing_tables_to_realtime`
 12. `v2_features` (`supabase/migrations/20261223_v2_features.sql`) — appliquée et vérifiée le 23/12/2026 (plan Free étendu, `categories.kind`, `custom_kind`, `photo_url`, `needs_vote`, `votes`)
+13. `shopping_list_kind` (`supabase/migrations/20261223_list_kind.sql`) — appliquée le 23/12/2026 (`shopping_lists.kind`: `'shopping' | 'event'`)
 
 ---
 

@@ -30,10 +30,19 @@ class ListsScreen extends ConsumerWidget {
       builder: (_) => NewListSheet(
         favorites: state.favoriteProducts,
         mostPurchased: state.mostPurchasedProducts,
-        onCreate: ({required name, required visibility, colorHex, required preselectedProducts}) {
+        onCreate: ({
+          required name,
+          required visibility,
+          kind = ShoppingListKind.shopping,
+          scheduledDate,
+          colorHex,
+          required preselectedProducts,
+        }) {
           final id = controller.createList(
             name: name,
             visibility: visibility,
+            kind: kind,
+            scheduledDate: scheduledDate,
             colorHex: colorHex,
             preselectedProducts: preselectedProducts,
           );
@@ -136,6 +145,33 @@ class ListsScreen extends ConsumerWidget {
                         ),
                       ],
                     ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Type de liste',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<ShoppingListKind>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: ShoppingListKind.shopping,
+                        icon: Icon(Icons.shopping_cart_outlined, size: 16),
+                        label: Text('Courses'),
+                      ),
+                      ButtonSegment(
+                        value: ShoppingListKind.event,
+                        icon: Icon(Icons.card_giftcard_rounded, size: 16),
+                        label: Text('Événement'),
+                      ),
+                    ],
+                    selected: {current.kind},
+                    onSelectionChanged: (sel) =>
+                        controller.updateListKind(current.id, sel.first),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -474,16 +510,18 @@ class _ListCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
-                          list.isShared
-                              ? Icons.group_rounded
-                            : Icons.lock_outline_rounded,
-                        size: 18,
-                        color: list.colorHex != null
-                            ? accent
-                            : (list.isShared
-                                ? cs.primary
-                                : cs.onSurface.withValues(alpha: 0.7)),
-                      ),
+                          list.isEvent
+                              ? Icons.card_giftcard_rounded
+                              : (list.isShared
+                                  ? Icons.group_rounded
+                                  : Icons.lock_outline_rounded),
+                          size: 18,
+                          color: list.colorHex != null
+                              ? accent
+                              : (list.isShared
+                                  ? cs.primary
+                                  : cs.onSurface.withValues(alpha: 0.7)),
+                        ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -503,6 +541,7 @@ class _ListCard extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             [
+                              if (list.isEvent) 'Événement',
                               '$checkedCount/$itemsCount article${itemsCount > 1 ? 's' : ''}',
                               ?dateLabel,
                               if (list.isRecurring) list.recurrence.shortLabel,

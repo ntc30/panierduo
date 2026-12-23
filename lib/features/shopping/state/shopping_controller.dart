@@ -1451,10 +1451,12 @@ class ShoppingController extends Notifier<ShoppingState> {
     }
   }
 
-  /// Crée une nouvelle liste (perso ou partagée) avec produits sélectionnés.
+  /// Crée une nouvelle liste (perso ou partagée, courses ou événement/cadeaux).
   String? createList({
     required String name,
     required ShoppingListVisibility visibility,
+    ShoppingListKind kind = ShoppingListKind.shopping,
+    DateTime? scheduledDate,
     String? colorHex,
     List<Product> preselectedProducts = const [],
   }) {
@@ -1476,7 +1478,9 @@ class ShoppingController extends Notifier<ShoppingState> {
       ownerId: state.snapshot.currentUserId,
       visibility: visibility,
       name: trimmed,
+      kind: kind,
       status: ShoppingListStatus.active,
+      scheduledDate: scheduledDate,
       colorHex: colorHex?.toUpperCase(),
       createdAt: now,
     );
@@ -1514,6 +1518,20 @@ class ShoppingController extends Notifier<ShoppingState> {
       }));
     }
     return newId;
+  }
+
+  void updateListKind(String listId, ShoppingListKind kind) {
+    ShoppingList? updatedList;
+    final lists = state.snapshot.lists.map((l) {
+      if (l.id != listId) return l;
+      updatedList = l.copyWith(kind: kind);
+      return updatedList!;
+    }).toList();
+    if (updatedList == null) return;
+    _commit(state.snapshot.copyWith(lists: lists));
+    if (_cloud != null) {
+      unawaited(_cloud!.upsertList(updatedList!));
+    }
   }
 
   void updateListColor(String listId, String? colorHex) {

@@ -532,21 +532,29 @@ class SupabaseSyncService {
   }
 
   Future<void> upsertList(ShoppingList list) async {
+    final base = {
+      'id': list.id,
+      'household_id': list.householdId,
+      'owner_id': list.ownerId,
+      'visibility': list.visibility.name,
+      'name': list.name,
+      'status': list.status.name,
+      'scheduled_date': ShoppingList.formatDateForSql(list.scheduledDate),
+      'recurrence': list.recurrence.name,
+      'color_hex': list.colorHex,
+      'completed_at': list.completedAt?.toIso8601String(),
+    };
     try {
       await _client.from('shopping_lists').upsert({
-        'id': list.id,
-        'household_id': list.householdId,
-        'owner_id': list.ownerId,
-        'visibility': list.visibility.name,
-        'name': list.name,
-        'status': list.status.name,
-        'scheduled_date': ShoppingList.formatDateForSql(list.scheduledDate),
-        'recurrence': list.recurrence.name,
-        'color_hex': list.colorHex,
-        'completed_at': list.completedAt?.toIso8601String(),
+        ...base,
+        'kind': list.kind.name,
       });
-    } catch (e) {
-      debugPrint('Supabase upsertList error: $e');
+    } catch (_) {
+      try {
+        await _client.from('shopping_lists').upsert(base);
+      } catch (e) {
+        debugPrint('Supabase upsertList error: $e');
+      }
     }
   }
 

@@ -233,7 +233,7 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
               onChanged: (v) => setState(() => _needsVote = v),
             ),
             const SizedBox(height: 10),
-            Text('Catégorie', style: Theme.of(context).textTheme.labelSmall),
+            Text('Rayon / Personne', style: Theme.of(context).textTheme.labelSmall),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,

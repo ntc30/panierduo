@@ -2,6 +2,88 @@ enum ShoppingListStatus { active, archived }
 
 enum ShoppingListVisibility { personal, household }
 
+/// Type de liste : courses du quotidien (groupées par Rayons) ou événement / cadeaux (groupées par Personnes).
+enum ShoppingListKind { shopping, event }
+
+extension ShoppingListKindX on ShoppingListKind {
+  String get label =>
+      this == ShoppingListKind.event ? 'Événement / Cadeaux' : 'Courses';
+
+  String get shortLabel =>
+      this == ShoppingListKind.event ? 'Événement' : 'Courses';
+
+  bool get isEvent => this == ShoppingListKind.event;
+
+  static ShoppingListKind fromName(String? value) =>
+      value == 'event' ? ShoppingListKind.event : ShoppingListKind.shopping;
+}
+
+/// Modèle de liste prêt à l'emploi dans « Nouvelle liste ».
+class ShoppingListTemplate {
+  const ShoppingListTemplate({
+    required this.name,
+    required this.kind,
+    required this.colorHex,
+    required this.emoji,
+  });
+
+  final String name;
+  final ShoppingListKind kind;
+  final String colorHex;
+  final String emoji;
+
+  static const List<ShoppingListTemplate> all = [
+    ShoppingListTemplate(
+      name: 'Courses semaine',
+      kind: ShoppingListKind.shopping,
+      colorHex: '#10B981',
+      emoji: '🛒',
+    ),
+    ShoppingListTemplate(
+      name: 'Noël',
+      kind: ShoppingListKind.event,
+      colorHex: '#EF4444',
+      emoji: '🎄',
+    ),
+    ShoppingListTemplate(
+      name: 'Anniversaire',
+      kind: ShoppingListKind.event,
+      colorHex: '#EC4899',
+      emoji: '🎂',
+    ),
+    ShoppingListTemplate(
+      name: 'Cadeaux',
+      kind: ShoppingListKind.event,
+      colorHex: '#8B5CF6',
+      emoji: '🎁',
+    ),
+    ShoppingListTemplate(
+      name: 'Soirée / Repas',
+      kind: ShoppingListKind.event,
+      colorHex: '#F97316',
+      emoji: '🎉',
+    ),
+    ShoppingListTemplate(
+      name: 'Barbecue',
+      kind: ShoppingListKind.event,
+      colorHex: '#F59E0B',
+      emoji: '🔥',
+    ),
+    ShoppingListTemplate(
+      name: 'Vacances',
+      kind: ShoppingListKind.event,
+      colorHex: '#06B6D4',
+      emoji: '✈️',
+    ),
+    ShoppingListTemplate(
+      name: 'Rentrée scolaire',
+      kind: ShoppingListKind.event,
+      colorHex: '#3B82F6',
+      emoji: '🎒',
+    ),
+  ];
+}
+
 enum ListRecurrence { none, daily, weekly, biweekly, monthly }
 
 extension ListRecurrenceX on ListRecurrence {
@@ -59,6 +141,7 @@ class ShoppingList {
     required this.ownerId,
     required this.visibility,
     required this.name,
+    this.kind = ShoppingListKind.shopping,
     this.status = ShoppingListStatus.active,
     this.scheduledDate,
     this.recurrence = ListRecurrence.none,
@@ -72,6 +155,7 @@ class ShoppingList {
   final String ownerId;
   final ShoppingListVisibility visibility;
   final String name;
+  final ShoppingListKind kind;
   final ShoppingListStatus status;
   final DateTime? scheduledDate;
   final ListRecurrence recurrence;
@@ -80,6 +164,7 @@ class ShoppingList {
   final DateTime? completedAt;
 
   bool get isShared => visibility == ShoppingListVisibility.household;
+  bool get isEvent => kind == ShoppingListKind.event;
   bool get isArchived => status == ShoppingListStatus.archived;
   bool get isRecurring => recurrence != ListRecurrence.none;
 
@@ -93,6 +178,7 @@ class ShoppingList {
 
   ShoppingList copyWith({
     String? name,
+    ShoppingListKind? kind,
     ShoppingListStatus? status,
     ShoppingListVisibility? visibility,
     String? householdId,
@@ -110,6 +196,7 @@ class ShoppingList {
       ownerId: ownerId,
       visibility: visibility ?? this.visibility,
       name: name ?? this.name,
+      kind: kind ?? this.kind,
       status: status ?? this.status,
       scheduledDate:
           clearScheduledDate ? null : (scheduledDate ?? this.scheduledDate),
@@ -126,6 +213,7 @@ class ShoppingList {
         'owner_id': ownerId,
         'visibility': visibility.name,
         'name': name,
+        'kind': kind.name,
         'status': status.name,
         'scheduled_date': formatDateForSql(scheduledDate),
         'recurrence': recurrence.name,
@@ -142,6 +230,7 @@ class ShoppingList {
             ? ShoppingListVisibility.personal
             : ShoppingListVisibility.household,
         name: json['name'] as String,
+        kind: ShoppingListKindX.fromName(json['kind'] as String?),
         status: (json['status'] as String?) == 'archived'
             ? ShoppingListStatus.archived
             : ShoppingListStatus.active,

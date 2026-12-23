@@ -356,7 +356,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
   String _suggestionsCategoryId = 'all';
   final Set<String> _collapsedCatalogCats = {};
   final Set<String> _collapsedSuggestionsCats = {};
-  CategoryKind? _categoryKindFilter;
 
   @override
   void dispose() {
@@ -403,7 +402,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
     final result = await CategoryEditorSheet.show(
       context,
       existing: existing,
-      initialKind: _categoryKindFilter ?? CategoryKind.aisle,
+      initialKind: CategoryKind.aisle,
       canDelete: canDelete,
       linkedProductCount: productCount,
       linkedItemCount: itemCount,
@@ -454,61 +453,48 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
                 Text(
-                  'Suggestions de catégories',
+                  'Suggestions de rayons',
                   style: Theme.of(ctx).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Ajoutez des rayons, des personnes ou des événements (Noël, Anniversaire, Cadeaux…) en 1 tap.',
+                  'Ajoutez des rayons supplémentaires en 1 tap. Pour Noël, Anniversaire et Cadeaux, créez une liste « Événement » dans Mes listes.',
                   style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(fontSize: 12.5),
                 ),
                 const SizedBox(height: 14),
-                for (final kind in CategoryKind.values) ...[
-                  Row(
-                    children: [
-                      Icon(kind.icon, size: 17, color: Theme.of(ctx).colorScheme.primary),
-                      const SizedBox(width: 6),
-                      Text(
-                        kind.pluralLabel,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: ShoppingCategory.suggestions
-                        .where((s) => s.kind == kind)
-                        .map((s) {
-                          final added = existingNames.contains(s.name.toLowerCase());
-                          final color = AppColors.fromHex(s.colorHex);
-                          return ActionChip(
-                            avatar: Icon(
-                              added
-                                  ? Icons.check_circle_rounded
-                                  : ShoppingCategory.iconForName(s.iconName),
-                              size: 16,
-                              color: added ? Theme.of(ctx).colorScheme.primary : color,
-                            ),
-                            label: Text(s.name),
-                            backgroundColor: added
-                                ? Theme.of(ctx).colorScheme.primaryContainer.withValues(alpha: 0.5)
-                                : null,
-                            onPressed: added
-                                ? null
-                                : () => controller.addCustomCategory(
-                                      name: s.name,
-                                      iconName: s.iconName,
-                                      colorHex: s.colorHex,
-                                      kind: s.kind,
-                                    ),
-                          );
-                        })
-                        .toList(),
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: ShoppingCategory.suggestions
+                      .where((s) => s.kind == CategoryKind.aisle)
+                      .map((s) {
+                        final added = existingNames.contains(s.name.toLowerCase());
+                        final color = AppColors.fromHex(s.colorHex);
+                        return ActionChip(
+                          avatar: Icon(
+                            added
+                                ? Icons.check_circle_rounded
+                                : ShoppingCategory.iconForName(s.iconName),
+                            size: 16,
+                            color: added ? Theme.of(ctx).colorScheme.primary : color,
+                          ),
+                          label: Text(s.name),
+                          backgroundColor: added
+                              ? Theme.of(ctx).colorScheme.primaryContainer.withValues(alpha: 0.5)
+                              : null,
+                          onPressed: added
+                              ? null
+                              : () => controller.addCustomCategory(
+                                    name: s.name,
+                                    iconName: s.iconName,
+                                    colorHex: s.colorHex,
+                                    kind: CategoryKind.aisle,
+                                  ),
+                        );
+                      })
+                      .toList(),
+                ),
+                const SizedBox(height: 16),
               ],
             ),
           );
@@ -591,7 +577,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
           tabs: const [
             Tab(icon: Icon(Icons.inventory_2_outlined, size: 17), text: 'Mes articles'),
             Tab(icon: Icon(Icons.checklist_rounded, size: 17), text: 'Suggestions'),
-            Tab(icon: Icon(Icons.category_outlined, size: 17), text: 'Catégories'),
+            Tab(icon: Icon(Icons.view_list_rounded, size: 17), text: 'Rayons'),
           ],
         ),
       ),
@@ -1047,48 +1033,17 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
             ],
           ),
 
-          // Onglet 3 : Catégories (Rayons, Personnes, Événements + suggestions)
+          // Onglet 3 : Rayons du magasin (ordre personnalisable + suggestions de rayons)
           Builder(
             builder: (context) {
-              final visibleCategories = _categoryKindFilter == null
-                  ? categories
-                  : categories
-                      .where((c) => c.kind == _categoryKindFilter)
-                      .toList();
+              final visibleCategories = categories
+                  .where((c) => c.kind == CategoryKind.aisle)
+                  .toList();
 
               return Column(
                 children: [
-                  SizedBox(
-                    height: 44,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        ChoiceChip(
-                          label: Text('Toutes (${categories.length})', style: const TextStyle(fontSize: 12)),
-                          selected: _categoryKindFilter == null,
-                          visualDensity: VisualDensity.compact,
-                          onSelected: (_) => setState(() => _categoryKindFilter = null),
-                        ),
-                        for (final kind in CategoryKind.values)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: ChoiceChip(
-                              avatar: Icon(kind.icon, size: 14),
-                              label: Text(
-                                '${kind.pluralLabel} (${categories.where((c) => c.kind == kind).length})',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              selected: _categoryKindFilter == kind,
-                              visualDensity: VisualDensity.compact,
-                              onSelected: (_) => setState(() => _categoryKindFilter = kind),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: Row(
                       children: [
                         OutlinedButton.icon(
@@ -1100,11 +1055,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
                         FilledButton.tonalIcon(
                           onPressed: () => _openCategorySheet(),
                           icon: const Icon(Icons.add_rounded, size: 18),
-                          label: Text(
-                            _categoryKindFilter == null
-                                ? 'Catégorie'
-                                : _categoryKindFilter!.singularLabel,
-                          ),
+                          label: const Text('Rayon'),
                         ),
                       ],
                     ),
@@ -1118,20 +1069,20 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    _categoryKindFilter?.icon ?? Icons.category_outlined,
+                                    Icons.storefront_outlined,
                                     size: 40,
                                     color: cs.onSurface.withValues(alpha: 0.35),
                                   ),
                                   const SizedBox(height: 10),
                                   Text(
-                                    'Aucune catégorie dans ce groupe',
+                                    'Aucun rayon configuré',
                                     style: Theme.of(context).textTheme.titleMedium,
                                   ),
                                   const SizedBox(height: 8),
                                   FilledButton.tonalIcon(
                                     onPressed: _openCategorySuggestionsSheet,
                                     icon: const Icon(Icons.auto_awesome_rounded, size: 17),
-                                    label: const Text('Choisir des suggestions'),
+                                    label: const Text('Ajouter des rayons'),
                                   ),
                                 ],
                               ),
@@ -1142,16 +1093,12 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
                             itemCount: visibleCategories.length,
                             buildDefaultDragHandles: false,
                             onReorderItem: (oldIdx, newIdx) {
-                              if (_categoryKindFilter != null) {
-                                final moving = visibleCategories[oldIdx];
-                                final target = visibleCategories[newIdx];
-                                final globalOld = categories.indexWhere((c) => c.id == moving.id);
-                                final globalNew = categories.indexWhere((c) => c.id == target.id);
-                                if (globalOld >= 0 && globalNew >= 0) {
-                                  controller.reorderCategories(globalOld, globalNew);
-                                }
-                              } else {
-                                controller.reorderCategories(oldIdx, newIdx);
+                              final moving = visibleCategories[oldIdx];
+                              final target = visibleCategories[newIdx];
+                              final globalOld = categories.indexWhere((c) => c.id == moving.id);
+                              final globalNew = categories.indexWhere((c) => c.id == target.id);
+                              if (globalOld >= 0 && globalNew >= 0) {
+                                controller.reorderCategories(globalOld, globalNew);
                               }
                             },
                             itemBuilder: (context, index) {
@@ -1205,7 +1152,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
                                                   ),
                                                 ),
                                                 Text(
-                                                  '${cat.kind.singularLabel} • #${index + 1}',
+                                                  'Rayon #${index + 1}',
                                                   style: TextStyle(
                                                     fontSize: 11,
                                                     color: cs.onSurface.withValues(alpha: 0.5),

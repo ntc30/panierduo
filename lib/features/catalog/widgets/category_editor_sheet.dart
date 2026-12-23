@@ -241,7 +241,9 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      isEditing ? 'Modifier la catégorie' : 'Nouvelle catégorie',
+                      _selectedKind == CategoryKind.person
+                          ? (isEditing ? 'Modifier la personne' : 'Nouvelle personne')
+                          : (isEditing ? 'Modifier le rayon' : 'Nouveau rayon'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -252,36 +254,7 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-
-              // Sous-catégorie : Rayon / Personne / Événement
-              SegmentedButton<CategoryKind>(
-                showSelectedIcon: false,
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                ),
-                segments: CategoryKind.values
-                    .map(
-                      (k) => ButtonSegment<CategoryKind>(
-                        value: k,
-                        icon: Icon(k.icon, size: 16),
-                        label: Text(k.singularLabel, style: const TextStyle(fontSize: 12)),
-                      ),
-                    )
-                    .toList(),
-                selected: {_selectedKind},
-                onSelectionChanged: (sel) => setState(() {
-                  _selectedKind = sel.first;
-                  if (widget.existing == null) {
-                    _selectedIcon = _selectedKind == CategoryKind.person
-                        ? 'person'
-                        : (_selectedKind == CategoryKind.event
-                            ? 'card_giftcard'
-                            : 'shopping_bag');
-                  }
-                }),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
 
               // Aperçu en direct
               Container(
@@ -596,7 +569,11 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
                         isEditing ? Icons.check_rounded : Icons.add_rounded,
                       ),
                       label: Text(
-                        isEditing ? 'Enregistrer' : 'Créer le rayon',
+                        isEditing
+                            ? 'Enregistrer'
+                            : (_selectedKind == CategoryKind.person
+                                ? 'Ajouter la personne'
+                                : 'Créer le rayon'),
                       ),
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
