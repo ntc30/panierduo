@@ -50,3 +50,8 @@ app.*.map.json
 # Secrets Supabase locaux (ne jamais committer)
 supabase_config.json
 scripts/qr_panierduo.png
+
+# Keystore Android de signature release (ne jamais committer)
+*.jks
+*.keystore
+android/key.properties

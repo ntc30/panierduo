@@ -23,8 +23,8 @@ void main() {
     await tester.tap(demoBtn);
     await tester.pumpAndSettle();
 
-    // Interface 02 : Carte Hero + Onglets Rayons + Pilule flottante
-    expect(find.text('Courses de la semaine'), findsOneWidget);
+    // Interface 02 : Barre des listes + Carte Hero + Onglets Rayons + Pilule flottante
+    expect(find.text('Courses de la semaine'), findsAtLeastNWidgets(1));
     expect(find.text('Tous'), findsOneWidget);
     expect(find.text('Article'), findsOneWidget);
     expect(find.text('Panier (2)'), findsOneWidget);

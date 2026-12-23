@@ -66,6 +66,7 @@ create table if not exists public.categories (
   name text not null check (char_length(trim(name)) > 0),
   icon text not null default 'category',
   color_hex text not null default '#64748B',
+  kind text not null default 'aisle' check (kind in ('aisle', 'person', 'event')),
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
@@ -77,6 +78,7 @@ create table if not exists public.household_category_orders (
   custom_name text check (custom_name is null or char_length(trim(custom_name)) > 0),
   custom_icon text,
   custom_color_hex text check (custom_color_hex is null or custom_color_hex ~ '^#[0-9A-Fa-f]{6}$'),
+  custom_kind text check (custom_kind is null or custom_kind in ('aisle', 'person', 'event')),
   is_hidden boolean not null default false,
   primary key (household_id, category_id)
 );
@@ -91,6 +93,7 @@ create table if not exists public.products (
   default_quantity numeric(10, 2) not null default 1 check (default_quantity > 0),
   brand text,
   default_price numeric(10, 2) check (default_price is null or default_price >= 0),
+  photo_url text,
   is_favorite boolean not null default false,
   purchase_count integer not null default 0 check (purchase_count >= 0),
   last_purchased_at timestamptz,
@@ -126,11 +129,14 @@ create table if not exists public.shopping_list_items (
   unit text not null default 'pièce',
   brand text,
   unit_price numeric(10, 2) check (unit_price is null or unit_price >= 0),
+  photo_url text,
   note text,
   added_by_user_id uuid not null references public.users (id) on delete restrict,
   is_checked boolean not null default false,
   checked_by_user_id uuid references public.users (id) on delete set null,
   checked_at timestamptz,
+  needs_vote boolean not null default false,
+  votes jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -148,8 +154,8 @@ insert into public.plan_limits (
   tier, max_households, max_members_per_household, max_active_lists,
   custom_categories_enabled, unlimited_history_enabled
 ) values
-  ('free', 1, 2, 3, false, false),
-  ('pro',  10, 20, 100, true, true)
+  ('free', 10, 20, 100, true, true),
+  ('pro',  50, 100, 1000, true, true)
 on conflict (tier) do nothing;
 
 -- =============================================================================

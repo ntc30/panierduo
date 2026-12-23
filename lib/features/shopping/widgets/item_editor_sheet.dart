@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/category.dart';
 import '../../../data/models/shopping_list_item.dart';
+import 'item_photo_widgets.dart';
 import 'member_badge.dart';
 
 /// Feuille d'édition complète d'un article (nom, quantité, unité, marque, prix, rayon, note).
@@ -28,6 +29,8 @@ class ItemEditorSheet extends StatefulWidget {
     required String unit,
     String? brand,
     double? unitPrice,
+    String? photoUrl,
+    bool? needsVote,
     String? note,
   }) onSave;
   final VoidCallback onDelete;
@@ -44,6 +47,8 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
   late double _quantity;
   late String _unit;
   late String _categoryId;
+  String? _photoUrl;
+  late bool _needsVote;
 
   @override
   void initState() {
@@ -59,6 +64,8 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
     _quantity = widget.item.quantity;
     _unit = widget.item.unit;
     _categoryId = widget.item.categoryId;
+    _photoUrl = widget.item.photoUrl;
+    _needsVote = widget.item.needsVote;
   }
 
   @override
@@ -205,7 +212,28 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
               ),
             ],
             const SizedBox(height: 14),
-            Text('Rayon', style: Theme.of(context).textTheme.labelSmall),
+            ItemPhotoField(
+              title: _nameCtrl.text,
+              photoUrl: _photoUrl,
+              onChanged: (next) => setState(() => _photoUrl = next),
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Demander l’avis des membres',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Affiche les pouces 👍 / 👎 pour valider cet article',
+                style: TextStyle(fontSize: 11.5),
+              ),
+              secondary: const Icon(Icons.thumbs_up_down_rounded, size: 20),
+              value: _needsVote,
+              onChanged: (v) => setState(() => _needsVote = v),
+            ),
+            const SizedBox(height: 10),
+            Text('Catégorie', style: Theme.of(context).textTheme.labelSmall),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -260,6 +288,8 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
                         unit: _unit,
                         brand: _brandCtrl.text,
                         unitPrice: AppUnits.parsePrice(_priceCtrl.text),
+                        photoUrl: _photoUrl,
+                        needsVote: _needsVote,
                         note: _noteCtrl.text,
                       );
                       Navigator.pop(context);

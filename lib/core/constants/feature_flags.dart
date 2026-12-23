@@ -20,20 +20,21 @@ class PlanEntitlements {
 
   bool get isPro => tier == PlanTier.pro;
 
+  /// Plan Free étendu sans blocage (famille & listes confortables).
   static const PlanEntitlements free = PlanEntitlements(
     tier: PlanTier.free,
-    maxHouseholds: 1,
-    maxMembersPerHousehold: 2,
-    maxActiveLists: 3,
-    customCategoriesEnabled: false,
-    unlimitedHistoryEnabled: false,
+    maxHouseholds: 10,
+    maxMembersPerHousehold: 20,
+    maxActiveLists: 100,
+    customCategoriesEnabled: true,
+    unlimitedHistoryEnabled: true,
   );
 
   static const PlanEntitlements pro = PlanEntitlements(
     tier: PlanTier.pro,
-    maxHouseholds: 10,
-    maxMembersPerHousehold: 20,
-    maxActiveLists: 100,
+    maxHouseholds: 50,
+    maxMembersPerHousehold: 100,
+    maxActiveLists: 1000,
     customCategoriesEnabled: true,
     unlimitedHistoryEnabled: true,
   );

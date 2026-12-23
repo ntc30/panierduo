@@ -107,14 +107,17 @@ enum AppThemePalette {
   }
 }
 
-/// 6 styles d'arrière-plan simples et design.
+/// Styles d'arrière-plan simples et design.
 enum AppBackgroundStyle {
   plain('Uni'),
   glow('Lueur douce'),
   gradient('Dégradé'),
   dots('Points'),
   grid('Grille fine'),
-  blobs('Formes douces');
+  blobs('Formes douces'),
+  fruits('Fruits'),
+  veggies('Légumes'),
+  nature('Nature');
 
   const AppBackgroundStyle(this.label);
 

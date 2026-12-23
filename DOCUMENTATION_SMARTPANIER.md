@@ -13,7 +13,7 @@
 | Ressource | URL / Identifiant |
 | --- | --- |
 | **Application Web / PWA (HTTPS)** | https://panierduo.pages.dev/ |
-| **Téléchargement APK Android (direct)** | https://github.com/ntc30/panierduo/releases/latest/download/panierduo-android.apk |
+| **Téléchargement APK Android (direct)** | https://github.com/ntc30/panierduo/releases/latest/download/smartpanier.apk |
 | **Page Releases GitHub** | https://github.com/ntc30/panierduo/releases/tag/latest |
 | **Dépôt GitHub** | https://github.com/ntc30/panierduo (compte `ntc30`, branche `main`) |
 | **GitHub Actions (build APK)** | https://github.com/ntc30/panierduo/actions |
@@ -32,13 +32,14 @@
 
 - **Frontend :** Flutter `3.50.4` (stable), Dart `3.14.4` (nom de package Dart : `courses_app`)
 - **State management :** Riverpod (`flutter_riverpod: ^3.5.0`)
-- **Design system :** Material 3 épuré, Dark / Light mode, **6 palettes de thèmes** + **6 arrière-plans `CustomPainter`**
+- **Design system :** Material 3 épuré, **Light mode par défaut** (bascule Dark/Light), **6 palettes de thèmes** + **9 arrière-plans `CustomPainter`** (incluant *Fruits*, *Légumes*, *Nature*)
+- **Photos articles :** `image_picker: ^1.2.4` (Web + Android + iOS, JPEG compressé 640px hors-ligne)
 - **Backend / BDD / Auth / Realtime :** Supabase (`supabase_flutter: ^2.18.6`)
 - **Offline-first / Cache local :** `shared_preferences: ^2.5.6` (cache isolé `panierduo_cloud_cache_v1` en mode cloud)
 - **PDF & Impression :** `pdf: ^3.14.0`, `printing: ^6.0.0` (Modèle 03 — Cartes Couleur par Rayon)
 - **Utilitaires :** `wakelock_plus: ^1.8.2`, `url_launcher: ^6.3.3`, `uuid: ^4.7.0`, `crypto: ^3.0.8`, `web: ^1.1.2`
 - **Hébergement Web PWA :** Cloudflare Pages (déploiement direct via API + `_headers` optimisé)
-- **CI/CD Android APK :** GitHub Actions (`.github/workflows/android-apk.yml`) → GitHub Releases (`tag: latest`)
+- **CI/CD Android APK :** GitHub Actions (`.github/workflows/android-apk.yml`) → GitHub Releases (`tag: latest`, fichier **`smartpanier.apk` signé** avec keystore release persistant)
 - **Push notifications fermées (préparé) :** Table `device_push_tokens` + Edge Function Deno `send-push-notification` (FCM HTTP v1)
 
 ---
@@ -140,48 +141,30 @@ d:\PROGRAMMATION\Courses\
 ## 4. Fonctionnalités Implémentées (État Actuel)
 
 1. **Authentification & Comptes**
-   - Email / mot de passe, **Google Sign-In OAuth (PKCE)** avec `redirectTo: '${Uri.base.origin}/'` sur Web (`LaunchMode.platformDefault`) et `io.panierduo.app://login-callback` sur Android/iOS.
+   - Email / mot de passe (messages de validation en **vert émeraude**), **Google Sign-In OAuth (PKCE)** avec `redirectTo: '${Uri.base.origin}/'` sur Web (`LaunchMode.platformDefault`) et `io.panierduo.app://login-callback` sur Android/iOS.
    - Mode local démo disponible uniquement lorsque Supabase n'est pas configuré (`--dart-define-from-file`).
-2. **Foyer, Invitations & Validation du Propriétaire**
-   - Code d'invitation unique à 6 caractères + bouton **Partager** (copie message + lien `https://panierduo.pages.dev/?invite=CODE`).
-   - Bouton **Rejoindre** dans **Mon compte** (accessible à tout compte existant) + pré-remplissage automatique via `?invite=CODE` à l'onboarding.
-   - Toute demande passe par validation du propriétaire : carte **Demandes en attente (X)** + badge rouge sur l'onglet **Mon compte** → **Accepter (Adulte)** / **Accepter (Enfant)** / **Refuser**.
-   - `fetchUserHouseholdId()` trie par `joined_at desc` : dès validation, le proche bascule automatiquement dans le foyer partagé.
-3. **Profils Adulte / Enfant & Notifications**
-   - Les ajouts d'un profil `Enfant` (`HouseholdRole.child`) passent en `approval_status = 'pending'` dans un bandeau **À valider (X)** pour les parents.
-   - Panneau **Notifications** : suppression **une par une** (balayage gauche ou icône poubelle), **Tout lire**, **Tout effacer**, et bouton **Activer** pour les alertes système Web/PWA (`Notification` API).
-   - Edge Function **`send-push-notification`** déployée (prête pour Firebase FCM dès ajout du secret `FIREBASE_SERVICE_ACCOUNT_JSON` + `google-services.json`).
-4. **Synchronisation Temps Réel & Hors-Ligne**
-   - Canal WebSocket `smartpanier_<householdId>` **idempotent** (ne se recrée plus à chaque évènement).
-   - **Toutes les 10 tables** sont publiées dans `supabase_realtime`.
-   - Filet de sécurité mobile : resynchronisation sur `AppLifecycleState.resumed` + timer **25 s** tant que l'app est ouverte + **pull-to-refresh** sur *Mes listes* et *Mon compte*.
-   - Cache local isolé (`panierduo_cloud_cache_v1`) pour fonctionner en supermarché sans réseau.
-5. **Courses (Interface 02 — Onglets Rayons + Carte Hero)**
-   - Barre supérieure compacte sans nom d'app : bouton *Mode magasin / En magasin*, PDF, Notifications, Thème clair/sombre, Nouvelle liste.
-   - Carte Hero teintée par la couleur de la liste : anneau de progression, date/récurrence, total estimé, avatars.
-   - Catégories repliables/dépliables, feuille d'ajout rapide anti-fermeture accidentelle (`enableDrag: false`), tiroir **Panier (X)** avec total, pluriels français automatiques.
-6. **Mes listes**
-   - Cartes au **fond teinté transparent** (dégradé subtil selon `color_hex`, **sans barre/trait horizontal intérieur**).
-   - Création & édition avec palette de **12 couleurs**, visibilité partagée/perso, planification, archivage, suppression et garde-fou anti-doublon lors de la clôture d'une liste récurrente.
-7. **Agenda**
-   - 3 vues commutables (**Semaine**, **Mois**, **À venir**).
-   - Barre horizontale scrollable des listes (appui long pour glisser-déposer sur un jour), récurrences projetées `(réc.)`.
-   - **Icône poubelle rouge** pour retirer une date + couleurs des listes + export **Google Agenda** et **Apple / `.ics`**.
-8. **Articles & Rayons**
-   - 3 onglets : **Mes articles** (catégorie + marque + prix optionnels, **pas de quantité**), **Suggestions** (~70 articles français prédéfinis avec interrupteurs), **Rayons** (glisser-déposer).
-   - Éditeur de rayon complet : **43 icônes**, **24 couleurs rapides + palette libre HSL + code `#RRGGBB`**, aperçu en direct, édition et suppression avec réaffectation automatique des articles.
-   - **Astuce architecture :** modifier ou supprimer un des 9 rayons globaux par défaut écrit une surcharge dans `household_category_orders` (`custom_name`, `custom_icon`, `custom_color_hex`, `is_hidden`) sans jamais impacter les autres foyers.
-9. **Personnalisation (`Mon compte → Apparence & thèmes`)**
-   - Mode sombre / clair
-   - **6 thèmes :** *Émeraude*, *Océan*, *Indigo*, *Corail*, *Ambre*, *Lavande*
-   - **6 arrière-plans `CustomPainter` :** *Uni*, *Lueur douce*, *Dégradé*, *Points*, *Grille fine*, *Formes douces*
-10. **Export PDF (Modèle 03 — Cartes Couleur par Rayon)**
-    - A4 avec bannière émeraude, cartes arrondies colorées par rayon, cases circulaires, marque/note/quantité/prix/total, impression & partage multi-plateforme.
-11. **Installation Android & iOS**
-    - Feuille d'installation au premier lancement Web (et dans *Mon compte → Installer sur Android / iPhone*).
-    - **Android :** PWA en 1 tap (`beforeinstallprompt`) + bouton direct **Télécharger l’APK Android**.
-    - **iOS :** guide Safari (*Partager → Sur l’écran d’accueil*) — installation **permanente et gratuite** en PWA (pas d'expiration 7 jours contrairement à un `.ipa` sideloadé sans compte Apple Developer à 99 €/an).
-    - Icône émeraude adaptative **plein écran** (`mipmap-anydpi-v26` + full-bleed `ic_launcher_foreground.png`).
+2. **Foyer, Invitations Pré-remplies & Validation du Propriétaire**
+   - `InviteLinkService` persiste `?invite=CODE` dans `SharedPreferences` dès le démarrage (`main.dart`) : conservé même après redirection Google OAuth ou inscription email !
+   - Bannière verte sur `AuthScreen`, onglet *Rejoindre* pré-rempli sur `HouseholdOnboardingScreen`, et ouverture automatique de la popup **Invitation au foyer** pré-remplie sur `HomeShell` pour les comptes déjà connectés.
+   - Code d'invitation unique à 6 caractères + bouton **Partager** + bouton **Rejoindre** + carte **Demandes en attente (X)** (**Accepter Adulte / Enfant** ou **Refuser**).
+   - **Plan Free sans blocage** : 10 foyers, 20 membres/foyer, 100 listes actives, catégories personnalisées et historique illimités.
+3. **Validation par vote (Pouce vert 👍 / Pouce rouge 👎) & Notifications**
+   - Les ajouts d'un profil `Enfant` (`HouseholdRole.child`) passent en `approval_status = 'pending'` dans un bandeau **À valider (X)** avec **pouce vert / pouce rouge**.
+   - Tout membre peut aussi activer **« Demander l'avis des membres »** sur un article : affiche des pastilles interactives **👍 / 👎** avec compteurs et notification temps réel.
+4. **Photos sur les ingrédients**
+   - Bouton appareil photo sur chaque ligne de liste, dans `ItemEditorSheet` et dans `ArticleCreatorSheet` (caméra ou galerie, compression JPEG 640px hors-ligne, miniature cliquable pour agrandir / remplacer / retirer).
+5. **Navigation & Barre de listes verrouillable**
+   - Bouton **Précédent** (Android / navigateur) géré via `PopScope` + pile `_tabHistory` (revient à l'onglet précédent au lieu de quitter l'app).
+   - Barre horizontale scrollable des listes actives en haut de **Courses** avec bouton **cadenas** (verrouille le défilement / empêche les changements accidentels).
+6. **Catégories (`Rayons`, `Personnes`, `Événements`) & Suggestions**
+   - Onglet renommé **Catégories** (au lieu de *Rayons*), conservant tous les noms de rayons existants.
+   - Filtre par groupe (`Toutes`, `Rayons`, `Personnes`, `Événements`) + bouton **Suggestions** (rayons extra, proches/personnes, **Noël**, **Anniversaire**, **Cadeaux**, mariages, fêtes, vacances…).
+   - Onglet **Suggestions** d'articles enrichi avec cadeaux, Noël et anniversaires.
+   - Éditeur : 51 icônes, 24 couleurs rapides + palette libre HSL + code `#RRGGBB`, suppression avec réaffectation.
+7. **Thème clair par défaut & 9 arrière-plans**
+   - Light mode par défaut + 6 thèmes + 9 arrière-plans `CustomPainter` (*Uni*, *Lueur douce*, *Dégradé*, *Points*, *Grille fine*, *Formes douces*, *Fruits*, *Légumes*, *Nature*).
+8. **APK `smartpanier.apk` signé**
+   - Renommé `smartpanier.apk` et signé avec un keystore release persistant (secrets GitHub Actions `ANDROID_KEYSTORE_*`) pour des mises à jour Android fluides par-dessus l'ancienne version.
 
 ---
 
@@ -227,6 +210,7 @@ d:\PROGRAMMATION\Courses\
 9. `device_push_tokens_table`
 10. `household_join_requests_and_approval`
 11. `add_missing_tables_to_realtime`
+12. `v2_features` (`supabase/migrations/20261223_v2_features.sql`) — appliquée et vérifiée le 23/12/2026 (plan Free étendu, `categories.kind`, `custom_kind`, `photo_url`, `needs_vote`, `votes`)
 
 ---
 
@@ -243,6 +227,7 @@ d:\PROGRAMMATION\Courses\
 ### GitHub Actions Secrets (`ntc30/panierduo`)
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
+- `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` *(keystore release persistant pour signer `smartpanier.apk`)*
 
 ### Supabase Auth URL Configuration (à vérifier dans le dashboard)
 - **Site URL :** `https://panierduo.pages.dev`
@@ -282,7 +267,7 @@ powershell -ExecutionPolicy Bypass -File scripts/start_phone_server.ps1
 
 ### Déploiement APK Android
 Automatique sur chaque `push` vers `main` modifiant `lib/**`, `android/**`, `pubspec.yaml`, `pubspec.lock` ou `.github/workflows/android-apk.yml`.  
-Résultat publié sur : https://github.com/ntc30/panierduo/releases/latest/download/panierduo-android.apk
+Résultat publié sur : https://github.com/ntc30/panierduo/releases/latest/download/smartpanier.apk
 
 ---
 
@@ -306,7 +291,7 @@ Tu reprends le projet Flutter "SmartPanier" (package Dart `courses_app`) dans `d
 Lis d'abord `DOCUMENTATION_SMARTPANIER.md` à la racine du projet.
 Points clés :
 - Frontend Flutter 3.50.4 / Dart 3.14.4 / Riverpod 3.5, déployé en Web PWA sur Cloudflare Pages (https://panierduo.pages.dev/) avec `--base-href /`.
-- APK Android compilé via GitHub Actions sur `ntc30/panierduo` -> GitHub Release `latest` (`panierduo-android.apk`).
+- APK Android compilé via GitHub Actions sur `ntc30/panierduo` -> GitHub Release `latest` (`smartpanier.apk`).
 - Backend Supabase `panierduo` (`chnetcjknfavetvrchje`, eu-west-3) : RLS actif sur toutes les tables, 10 tables dans `supabase_realtime`, Edge Function `send-push-notification` déployée (FCM HTTP v1).
 - Toujours lancer flutter avec `--no-version-check`.
 - Ne jamais committer `supabase_config.json` ni exposer de clé `service_role`.

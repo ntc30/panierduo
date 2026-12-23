@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_units.dart';
 import '../../../core/platform/wakelock_service.dart';
@@ -13,6 +14,7 @@ import '../../catalog/screens/catalog_screen.dart';
 import '../../catalog/widgets/category_section_header.dart';
 import '../state/shopping_controller.dart';
 import '../widgets/item_editor_sheet.dart';
+import '../widgets/item_photo_widgets.dart';
 import '../widgets/member_badge.dart';
 import '../widgets/new_list_sheet.dart';
 import '../widgets/notifications_sheet.dart';
@@ -31,6 +33,27 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   final Set<String> _collapsedCategoryIds = {};
   final Set<String> _animatingOutIds = {};
   ShoppingViewMode? _lastWakelockMode;
+  bool _listsBarLocked = false;
+  static const _listsBarLockKey = 'smartpanier_lists_bar_locked_v1';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadListsBarLock();
+  }
+
+  Future<void> _loadListsBarLock() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => _listsBarLocked = prefs.getBool(_listsBarLockKey) ?? false);
+  }
+
+  Future<void> _toggleListsBarLock() async {
+    final next = !_listsBarLocked;
+    setState(() => _listsBarLocked = next);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_listsBarLockKey, next);
+  }
 
   static const _monthsShort = [
     'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
@@ -82,6 +105,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
           required unit,
           brand,
           unitPrice,
+          photoUrl,
+          needsVote,
           note,
         }) {
           controller.updateItemDetails(
@@ -92,6 +117,9 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
             unit: unit,
             brand: brand,
             unitPrice: unitPrice,
+            photoUrl: photoUrl,
+            updatePhoto: true,
+            needsVote: needsVote,
             note: note,
           );
         },
@@ -291,6 +319,109 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                 ),
               ),
             ),
+
+            // Barre horizontale scrollable des listes + bouton cadenas (anti-glissement)
+            if (state.activeLists.length > 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 34,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          physics: _listsBarLocked
+                              ? const NeverScrollableScrollPhysics()
+                              : const BouncingScrollPhysics(),
+                          itemCount: state.activeLists.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 6),
+                          itemBuilder: (_, idx) {
+                            final l = state.activeLists[idx];
+                            final selected = l.id == list?.id;
+                            final color = l.colorHex != null
+                                ? AppColors.fromHex(l.colorHex!, fallback: cs.primary)
+                                : cs.primary;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: _listsBarLocked
+                                  ? null
+                                  : () {
+                                      controller.selectList(l.id);
+                                      setState(() => _selectedCategoryId = 'all');
+                                    },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? color.withValues(alpha: 0.22)
+                                      : cs.surface.withValues(alpha: 0.8),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: selected
+                                        ? color
+                                        : cs.outline.withValues(alpha: 0.6),
+                                    width: selected ? 1.5 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: color,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      l.name,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: selected
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        color: selected
+                                            ? cs.onSurface
+                                            : cs.onSurface.withValues(alpha: 0.72),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
+                      tooltip: _listsBarLocked
+                          ? 'Déverrouiller les listes'
+                          : 'Verrouiller les listes',
+                      onPressed: _toggleListsBarLock,
+                      icon: Icon(
+                        _listsBarLocked
+                            ? Icons.lock_rounded
+                            : Icons.lock_open_rounded,
+                        size: 17,
+                        color: _listsBarLocked
+                            ? cs.primary
+                            : cs.onSurface.withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
 
             // CARTE HERO avec anneau de progression, couleur de liste & avatars du foyer
             Builder(
@@ -524,7 +655,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                   tooltip: 'Refuser',
                                   onPressed: () => controller.rejectItem(pItem.id),
                                   icon: const Icon(
-                                    Icons.close_rounded,
+                                    Icons.thumb_down_rounded,
                                     size: 19,
                                     color: AppColors.danger,
                                   ),
@@ -532,9 +663,13 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                 IconButton.filledTonal(
                                   visualDensity: VisualDensity.compact,
                                   tooltip: 'Valider',
+                                  style: IconButton.styleFrom(
+                                    backgroundColor:
+                                        AppColors.primary.withValues(alpha: 0.16),
+                                  ),
                                   onPressed: () => controller.approveItem(pItem.id),
                                   icon: const Icon(
-                                    Icons.check_rounded,
+                                    Icons.thumb_up_rounded,
                                     size: 19,
                                     color: AppColors.primary,
                                   ),
@@ -747,9 +882,36 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                         ),
                                         child: Row(
                                           children: [
-                                            // Tuile icône rayon (cliquable pour cocher rapidement)
+                                            // Tuile icône / photo (cliquable pour cocher ou agrandir)
                                             GestureDetector(
-                                              onTap: () => _handleAnimatedCheck(item.id),
+                                              onTap: () {
+                                                if (item.photoUrl != null &&
+                                                    item.photoUrl!.isNotEmpty &&
+                                                    !inStore) {
+                                                  showItemPhotoViewer(
+                                                    context,
+                                                    title: item.name,
+                                                    photoUrl: item.photoUrl!,
+                                                    onReplace: () async {
+                                                      final p =
+                                                          await pickItemPhotoWithSheet(context);
+                                                      if (p != null) {
+                                                        controller.updateItemPhoto(
+                                                          item.id,
+                                                          p,
+                                                        );
+                                                      }
+                                                    },
+                                                    onRemove: () =>
+                                                        controller.updateItemPhoto(
+                                                      item.id,
+                                                      null,
+                                                    ),
+                                                  );
+                                                } else {
+                                                  _handleAnimatedCheck(item.id);
+                                                }
+                                              },
                                               child: Container(
                                                 width: inStore ? 48 : 44,
                                                 height: inStore ? 48 : 44,
@@ -757,11 +919,17 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                   color: catColor.withValues(alpha: 0.16),
                                                   borderRadius: BorderRadius.circular(14),
                                                 ),
-                                                child: Icon(
-                                                  cat.iconData,
-                                                  color: catColor,
-                                                  size: inStore ? 24 : 22,
-                                                ),
+                                                clipBehavior: Clip.antiAlias,
+                                                child: item.photoUrl != null &&
+                                                        item.photoUrl!.isNotEmpty
+                                                    ? ItemPhotoImage(
+                                                        photoUrl: item.photoUrl!,
+                                                      )
+                                                    : Icon(
+                                                        cat.iconData,
+                                                        color: catColor,
+                                                        size: inStore ? 24 : 22,
+                                                      ),
                                               ),
                                             ),
                                             const SizedBox(width: 12),
@@ -827,8 +995,80 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                         compact: true,
                                                         showName: false,
                                                       ),
+                                                      if (!inStore) ...[
+                                                        const SizedBox(width: 4),
+                                                        InkWell(
+                                                          borderRadius: BorderRadius.circular(8),
+                                                          onTap: () async {
+                                                            if (item.photoUrl != null &&
+                                                                item.photoUrl!.isNotEmpty) {
+                                                              await showItemPhotoViewer(
+                                                                context,
+                                                                title: item.name,
+                                                                photoUrl: item.photoUrl!,
+                                                                onReplace: () async {
+                                                                  final p = await pickItemPhotoWithSheet(context);
+                                                                  if (p != null) {
+                                                                    controller.updateItemPhoto(item.id, p);
+                                                                  }
+                                                                },
+                                                                onRemove: () => controller.updateItemPhoto(item.id, null),
+                                                              );
+                                                            } else {
+                                                              final p = await pickItemPhotoWithSheet(context);
+                                                              if (p != null) {
+                                                                controller.updateItemPhoto(item.id, p);
+                                                              }
+                                                            }
+                                                          },
+                                                          child: Padding(
+                                                            padding: const EdgeInsets.all(2),
+                                                            child: Icon(
+                                                              item.photoUrl != null &&
+                                                                      item.photoUrl!.isNotEmpty
+                                                                  ? Icons.photo_rounded
+                                                                  : Icons.photo_camera_outlined,
+                                                              size: 14,
+                                                              color: item.photoUrl != null &&
+                                                                      item.photoUrl!.isNotEmpty
+                                                                  ? cs.primary
+                                                                  : cs.onSurface.withValues(alpha: 0.45),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ],
                                                   ),
+                                                  if (item.needsVote || item.votes.isNotEmpty) ...[
+                                                    const SizedBox(height: 5),
+                                                    Builder(
+                                                      builder: (context) {
+                                                        final myVote = item.voteBy(
+                                                          state.snapshot.currentUserId,
+                                                        );
+                                                        return Row(
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            _VoteChip(
+                                                              isUp: true,
+                                                              count: item.thumbsUpCount,
+                                                              selected: myVote == 'up',
+                                                              onTap: () => controller
+                                                                  .voteOnItem(item.id, 'up'),
+                                                            ),
+                                                            const SizedBox(width: 6),
+                                                            _VoteChip(
+                                                              isUp: false,
+                                                              count: item.thumbsDownCount,
+                                                              selected: myVote == 'down',
+                                                              onTap: () => controller
+                                                                  .voteOnItem(item.id, 'down'),
+                                                            ),
+                                                          ],
+                                                        );
+                                                      },
+                                                    ),
+                                                  ],
                                                   if (AppUnits.lineTotal(
                                                         item.quantity,
                                                         item.unit,
@@ -1050,6 +1290,62 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _VoteChip extends StatelessWidget {
+  const _VoteChip({
+    required this.isUp,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final bool isUp;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isUp ? AppColors.primary : AppColors.danger;
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: selected ? color.withValues(alpha: 0.2) : color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? color : color.withValues(alpha: 0.35),
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isUp ? Icons.thumb_up_rounded : Icons.thumb_down_rounded,
+              size: 12.5,
+              color: color,
+            ),
+            if (count > 0) ...[
+              const SizedBox(width: 4),
+              Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

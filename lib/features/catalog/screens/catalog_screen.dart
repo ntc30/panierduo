@@ -7,6 +7,7 @@ import '../../../data/models/category.dart';
 import '../../../data/models/product.dart';
 import '../../../data/seed/common_articles.dart';
 import '../../shopping/state/shopping_controller.dart';
+import '../../shopping/widgets/item_photo_widgets.dart';
 import '../widgets/category_editor_sheet.dart';
 import '../widgets/category_section_header.dart';
 
@@ -36,6 +37,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
   late String _categoryId;
   late String _unit;
   late bool _isFavorite;
+  String? _photoUrl;
   bool _userPickedCategory = false;
 
   @override
@@ -52,6 +54,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
     );
     _unit = widget.existing?.defaultUnit ?? 'pièce';
     _isFavorite = widget.existing?.isFavorite ?? false;
+    _photoUrl = widget.existing?.photoUrl;
 
     if (widget.existing != null) {
       _categoryId = widget.existing!.defaultCategoryId;
@@ -102,6 +105,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
         defaultUnit: _unit,
         brand: brand,
         defaultPrice: price,
+        photoUrl: _photoUrl,
         isFavorite: _isFavorite,
       );
       widget.onSaved?.call(
@@ -113,6 +117,8 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
           clearBrand: brand.isEmpty,
           defaultPrice: price,
           clearPrice: price == null,
+          photoUrl: _photoUrl,
+          clearPhoto: _photoUrl == null,
           isFavorite: _isFavorite,
         ),
       );
@@ -123,6 +129,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
         defaultUnit: _unit,
         brand: brand,
         defaultPrice: price,
+        photoUrl: _photoUrl,
         isFavorite: _isFavorite,
       );
       if (created != null) widget.onSaved?.call(created);
@@ -263,6 +270,12 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
                 ),
               ),
               const SizedBox(height: 10),
+              ItemPhotoField(
+                title: _nameCtrl.text,
+                photoUrl: _photoUrl,
+                onChanged: (next) => setState(() => _photoUrl = next),
+              ),
+              const SizedBox(height: 6),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
@@ -343,6 +356,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
   String _suggestionsCategoryId = 'all';
   final Set<String> _collapsedCatalogCats = {};
   final Set<String> _collapsedSuggestionsCats = {};
+  CategoryKind? _categoryKindFilter;
 
   @override
   void dispose() {
@@ -389,6 +403,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
     final result = await CategoryEditorSheet.show(
       context,
       existing: existing,
+      initialKind: _categoryKindFilter ?? CategoryKind.aisle,
       canDelete: canDelete,
       linkedProductCount: productCount,
       linkedItemCount: itemCount,
@@ -404,14 +419,102 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
         name: result.name,
         iconName: result.iconName,
         colorHex: result.colorHex,
+        kind: result.kind,
       );
     } else {
       controller.addCustomCategory(
         name: result.name,
         iconName: result.iconName,
         colorHex: result.colorHex,
+        kind: result.kind,
       );
     }
+  }
+
+  void _openCategorySuggestionsSheet() {
+    final controller = ref.read(shoppingControllerProvider.notifier);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final existingNames = sheetRef
+              .watch(shoppingControllerProvider)
+              .snapshot
+              .categories
+              .map((c) => c.name.trim().toLowerCase())
+              .toSet();
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.72,
+            maxChildSize: 0.92,
+            minChildSize: 0.45,
+            builder: (ctx, scrollCtrl) => ListView(
+              controller: scrollCtrl,
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              children: [
+                Text(
+                  'Suggestions de catégories',
+                  style: Theme.of(ctx).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Ajoutez des rayons, des personnes ou des événements (Noël, Anniversaire, Cadeaux…) en 1 tap.',
+                  style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(fontSize: 12.5),
+                ),
+                const SizedBox(height: 14),
+                for (final kind in CategoryKind.values) ...[
+                  Row(
+                    children: [
+                      Icon(kind.icon, size: 17, color: Theme.of(ctx).colorScheme.primary),
+                      const SizedBox(width: 6),
+                      Text(
+                        kind.pluralLabel,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: ShoppingCategory.suggestions
+                        .where((s) => s.kind == kind)
+                        .map((s) {
+                          final added = existingNames.contains(s.name.toLowerCase());
+                          final color = AppColors.fromHex(s.colorHex);
+                          return ActionChip(
+                            avatar: Icon(
+                              added
+                                  ? Icons.check_circle_rounded
+                                  : ShoppingCategory.iconForName(s.iconName),
+                              size: 16,
+                              color: added ? Theme.of(ctx).colorScheme.primary : color,
+                            ),
+                            label: Text(s.name),
+                            backgroundColor: added
+                                ? Theme.of(ctx).colorScheme.primaryContainer.withValues(alpha: 0.5)
+                                : null,
+                            onPressed: added
+                                ? null
+                                : () => controller.addCustomCategory(
+                                      name: s.name,
+                                      iconName: s.iconName,
+                                      colorHex: s.colorHex,
+                                      kind: s.kind,
+                                    ),
+                          );
+                        })
+                        .toList(),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _confirmAndDeleteCategory(ShoppingCategory cat) async {
@@ -488,7 +591,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
           tabs: const [
             Tab(icon: Icon(Icons.inventory_2_outlined, size: 17), text: 'Mes articles'),
             Tab(icon: Icon(Icons.checklist_rounded, size: 17), text: 'Suggestions'),
-            Tab(icon: Icon(Icons.reorder_rounded, size: 17), text: 'Rayons'),
+            Tab(icon: Icon(Icons.category_outlined, size: 17), text: 'Catégories'),
           ],
         ),
       ),
@@ -647,11 +750,24 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
                                                       borderRadius:
                                                           BorderRadius.circular(12),
                                                     ),
-                                                    child: Icon(
-                                                      cat.iconData,
-                                                      size: 20,
-                                                      color: color,
-                                                    ),
+                                                    clipBehavior: Clip.antiAlias,
+                                                    child: product.photoUrl != null &&
+                                                            product.photoUrl!.isNotEmpty
+                                                        ? GestureDetector(
+                                                            onTap: () => showItemPhotoViewer(
+                                                              context,
+                                                              title: product.name,
+                                                              photoUrl: product.photoUrl!,
+                                                            ),
+                                                            child: ItemPhotoImage(
+                                                              photoUrl: product.photoUrl!,
+                                                            ),
+                                                          )
+                                                        : Icon(
+                                                            cat.iconData,
+                                                            size: 20,
+                                                            color: color,
+                                                          ),
                                                   ),
                                                   const SizedBox(width: 12),
                                                   Expanded(
@@ -931,146 +1047,221 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
             ],
           ),
 
-          // Onglet 3 : Ordre des rayons
-          Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Glissez les rayons pour suivre le parcours de votre magasin habituel.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonalIcon(
-                      onPressed: () => _openCategorySheet(),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Rayon'),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: ReorderableListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                  itemCount: categories.length,
-                  buildDefaultDragHandles: false,
-                  onReorderItem: controller.reorderCategories,
-                  itemBuilder: (context, index) {
-                    final cat = categories[index];
-                    final color = AppColors.fromHex(cat.colorHex);
-                    final canDelete = categories.length > 1;
-                    return Padding(
-                      key: ValueKey(cat.id),
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Material(
-                        color: cs.surface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          side: BorderSide(
-                            color: cs.outline.withValues(alpha: 0.7),
-                          ),
+          // Onglet 3 : Catégories (Rayons, Personnes, Événements + suggestions)
+          Builder(
+            builder: (context) {
+              final visibleCategories = _categoryKindFilter == null
+                  ? categories
+                  : categories
+                      .where((c) => c.kind == _categoryKindFilter)
+                      .toList();
+
+              return Column(
+                children: [
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        ChoiceChip(
+                          label: Text('Toutes (${categories.length})', style: const TextStyle(fontSize: 12)),
+                          selected: _categoryKindFilter == null,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => setState(() => _categoryKindFilter = null),
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => _openCategorySheet(existing: cat),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: color.withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Icon(
-                                    cat.iconData,
-                                    size: 19,
-                                    color: color,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        cat.name,
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Position #${index + 1} • Toucher pour modifier',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: cs.onSurface
-                                              .withValues(alpha: 0.5),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Modifier le rayon',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: Icon(
-                                    Icons.edit_outlined,
-                                    size: 19,
-                                    color: cs.onSurface.withValues(alpha: 0.65),
-                                  ),
-                                  onPressed: () =>
-                                      _openCategorySheet(existing: cat),
-                                ),
-                                if (canDelete)
-                                  IconButton(
-                                    tooltip: 'Supprimer le rayon',
-                                    visualDensity: VisualDensity.compact,
-                                    icon: Icon(
-                                      Icons.delete_outline_rounded,
-                                      size: 19,
-                                      color: AppColors.danger
-                                          .withValues(alpha: 0.85),
-                                    ),
-                                    onPressed: () =>
-                                        _confirmAndDeleteCategory(cat),
-                                  ),
-                                ReorderableDragStartListener(
-                                  index: index,
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(
-                                      left: 2,
-                                      right: 2,
-                                      top: 6,
-                                      bottom: 6,
-                                    ),
-                                    child: Icon(
-                                      Icons.drag_handle_rounded,
-                                      color:
-                                          cs.onSurface.withValues(alpha: 0.5),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                        for (final kind in CategoryKind.values)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: ChoiceChip(
+                              avatar: Icon(kind.icon, size: 14),
+                              label: Text(
+                                '${kind.pluralLabel} (${categories.where((c) => c.kind == kind).length})',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              selected: _categoryKindFilter == kind,
+                              visualDensity: VisualDensity.compact,
+                              onSelected: (_) => setState(() => _categoryKindFilter = kind),
                             ),
                           ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _openCategorySuggestionsSheet,
+                          icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                          label: const Text('Suggestions'),
                         ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
+                        const Spacer(),
+                        FilledButton.tonalIcon(
+                          onPressed: () => _openCategorySheet(),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: Text(
+                            _categoryKindFilter == null
+                                ? 'Catégorie'
+                                : _categoryKindFilter!.singularLabel,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: visibleCategories.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(28),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _categoryKindFilter?.icon ?? Icons.category_outlined,
+                                    size: 40,
+                                    color: cs.onSurface.withValues(alpha: 0.35),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    'Aucune catégorie dans ce groupe',
+                                    style: Theme.of(context).textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  FilledButton.tonalIcon(
+                                    onPressed: _openCategorySuggestionsSheet,
+                                    icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+                                    label: const Text('Choisir des suggestions'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : ReorderableListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                            itemCount: visibleCategories.length,
+                            buildDefaultDragHandles: false,
+                            onReorderItem: (oldIdx, newIdx) {
+                              if (_categoryKindFilter != null) {
+                                final moving = visibleCategories[oldIdx];
+                                final target = visibleCategories[newIdx];
+                                final globalOld = categories.indexWhere((c) => c.id == moving.id);
+                                final globalNew = categories.indexWhere((c) => c.id == target.id);
+                                if (globalOld >= 0 && globalNew >= 0) {
+                                  controller.reorderCategories(globalOld, globalNew);
+                                }
+                              } else {
+                                controller.reorderCategories(oldIdx, newIdx);
+                              }
+                            },
+                            itemBuilder: (context, index) {
+                              final cat = visibleCategories[index];
+                              final color = AppColors.fromHex(cat.colorHex);
+                              final canDelete = categories.length > 1;
+                              return Padding(
+                                key: ValueKey(cat.id),
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Material(
+                                  color: cs.surface,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    side: BorderSide(
+                                      color: cs.outline.withValues(alpha: 0.7),
+                                    ),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () => _openCategorySheet(existing: cat),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 36,
+                                            height: 36,
+                                            decoration: BoxDecoration(
+                                              color: color.withValues(alpha: 0.16),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Icon(
+                                              cat.iconData,
+                                              size: 19,
+                                              color: color,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  cat.name,
+                                                  style: const TextStyle(
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  '${cat.kind.singularLabel} • #${index + 1}',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: cs.onSurface.withValues(alpha: 0.5),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Modifier',
+                                            visualDensity: VisualDensity.compact,
+                                            icon: Icon(
+                                              Icons.edit_outlined,
+                                              size: 19,
+                                              color: cs.onSurface.withValues(alpha: 0.65),
+                                            ),
+                                            onPressed: () => _openCategorySheet(existing: cat),
+                                          ),
+                                          if (canDelete)
+                                            IconButton(
+                                              tooltip: 'Supprimer',
+                                              visualDensity: VisualDensity.compact,
+                                              icon: Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 19,
+                                                color: AppColors.danger.withValues(alpha: 0.85),
+                                              ),
+                                              onPressed: () => _confirmAndDeleteCategory(cat),
+                                            ),
+                                          ReorderableDragStartListener(
+                                            index: index,
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 2,
+                                                right: 2,
+                                                top: 6,
+                                                bottom: 6,
+                                              ),
+                                              child: Icon(
+                                                Icons.drag_handle_rounded,
+                                                color: cs.onSurface.withValues(alpha: 0.5),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),

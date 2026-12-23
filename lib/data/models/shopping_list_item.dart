@@ -11,6 +11,7 @@ class ShoppingListItem {
     this.unit = 'pièce',
     this.brand,
     this.unitPrice,
+    this.photoUrl,
     this.note,
     required this.addedByUserId,
     this.isChecked = false,
@@ -19,6 +20,8 @@ class ShoppingListItem {
     this.approvalStatus = ItemApprovalStatus.approved,
     this.approvedByUserId,
     this.approvedAt,
+    this.needsVote = false,
+    this.votes = const {},
     required this.createdAt,
   });
 
@@ -31,6 +34,7 @@ class ShoppingListItem {
   final String unit;
   final String? brand;
   final double? unitPrice;
+  final String? photoUrl;
   final String? note;
   final String addedByUserId;
   final bool isChecked;
@@ -39,11 +43,28 @@ class ShoppingListItem {
   final ItemApprovalStatus approvalStatus;
   final String? approvedByUserId;
   final DateTime? approvedAt;
+  /// Vrai quand un membre demande l'avis / la validation 👍👎 des autres membres.
+  final bool needsVote;
+  /// Votes par `userId` : `'up'` (pouce vert) ou `'down'` (pouce rouge).
+  final Map<String, String> votes;
   final DateTime createdAt;
 
   bool get isApproved => approvalStatus == ItemApprovalStatus.approved;
   bool get isPending => approvalStatus == ItemApprovalStatus.pending;
   bool get isRejected => approvalStatus == ItemApprovalStatus.rejected;
+
+  int get thumbsUpCount => votes.values.where((v) => v == 'up').length;
+  int get thumbsDownCount => votes.values.where((v) => v == 'down').length;
+  String? voteBy(String userId) => votes[userId];
+
+  static Map<String, String> parseVotes(dynamic raw) {
+    if (raw is Map) {
+      return raw.map(
+        (k, v) => MapEntry(k.toString(), v.toString()),
+      );
+    }
+    return const {};
+  }
 
   ShoppingListItem copyWith({
     String? productId,
@@ -55,6 +76,8 @@ class ShoppingListItem {
     bool clearBrand = false,
     double? unitPrice,
     bool clearPrice = false,
+    String? photoUrl,
+    bool clearPhoto = false,
     String? note,
     bool clearNote = false,
     String? addedByUserId,
@@ -65,6 +88,8 @@ class ShoppingListItem {
     ItemApprovalStatus? approvalStatus,
     String? approvedByUserId,
     DateTime? approvedAt,
+    bool? needsVote,
+    Map<String, String>? votes,
   }) {
     return ShoppingListItem(
       id: id,
@@ -76,6 +101,7 @@ class ShoppingListItem {
       unit: unit ?? this.unit,
       brand: clearBrand ? null : (brand ?? this.brand),
       unitPrice: clearPrice ? null : (unitPrice ?? this.unitPrice),
+      photoUrl: clearPhoto ? null : (photoUrl ?? this.photoUrl),
       note: clearNote ? null : (note ?? this.note),
       addedByUserId: addedByUserId ?? this.addedByUserId,
       isChecked: isChecked ?? this.isChecked,
@@ -84,6 +110,8 @@ class ShoppingListItem {
       approvalStatus: approvalStatus ?? this.approvalStatus,
       approvedByUserId: approvedByUserId ?? this.approvedByUserId,
       approvedAt: approvedAt ?? this.approvedAt,
+      needsVote: needsVote ?? this.needsVote,
+      votes: votes ?? this.votes,
       createdAt: createdAt,
     );
   }
@@ -98,6 +126,7 @@ class ShoppingListItem {
         'unit': unit,
         'brand': brand,
         'unit_price': unitPrice,
+        'photo_url': photoUrl,
         'note': note,
         'added_by_user_id': addedByUserId,
         'is_checked': isChecked,
@@ -106,6 +135,8 @@ class ShoppingListItem {
         'approval_status': approvalStatus.name,
         'approved_by_user_id': approvedByUserId,
         'approved_at': approvedAt?.toIso8601String(),
+        'needs_vote': needsVote,
+        'votes': votes,
         'created_at': createdAt.toIso8601String(),
       };
 
@@ -119,6 +150,7 @@ class ShoppingListItem {
         unit: json['unit'] as String? ?? 'pièce',
         brand: json['brand'] as String?,
         unitPrice: (json['unit_price'] as num?)?.toDouble(),
+        photoUrl: json['photo_url'] as String?,
         note: json['note'] as String?,
         addedByUserId: json['added_by_user_id'] as String? ?? 'user_camille',
         isChecked: json['is_checked'] as bool? ?? false,
@@ -134,6 +166,8 @@ class ShoppingListItem {
         approvedAt: json['approved_at'] != null
             ? DateTime.tryParse(json['approved_at'] as String)
             : null,
+        needsVote: json['needs_vote'] as bool? ?? false,
+        votes: parseVotes(json['votes']),
         createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ?? DateTime.now(),
       );
 }

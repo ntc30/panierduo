@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/invite_link_service.dart';
 import '../../../data/repositories/supabase_shopping_repository.dart';
 import '../../shopping/state/shopping_controller.dart';
 import '../state/auth_controller.dart';
@@ -25,7 +26,8 @@ class _HouseholdOnboardingScreenState
   @override
   void initState() {
     super.initState();
-    final inviteParam = Uri.base.queryParameters['invite']?.trim().toUpperCase();
+    final inviteParam = InviteLinkService.pendingCode ??
+        Uri.base.queryParameters['invite']?.trim().toUpperCase();
     if (inviteParam != null && inviteParam.length >= 4) {
       _joining = true;
       _codeCtrl.text = inviteParam;
@@ -54,6 +56,7 @@ class _HouseholdOnboardingScreenState
             return;
           }
           await syncService.requestJoinHouseholdByCode(code);
+          await InviteLinkService.clear();
           if (!mounted) return;
           setState(() {
             _requestSent = true;

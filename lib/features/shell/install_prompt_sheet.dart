@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/platform/pwa_install.dart';
 
-/// Feuille d'invitation à installer PanierDuo sur Android (PWA / APK) ou iOS (PWA Safari).
+/// Feuille d'invitation à installer SmartPanier sur Android (PWA / APK) ou iOS (PWA Safari).
 class InstallPromptSheet extends StatefulWidget {
   const InstallPromptSheet({super.key, this.isFirstLaunch = false});
 
@@ -13,7 +13,7 @@ class InstallPromptSheet extends StatefulWidget {
 
   static const String _dismissKey = 'panierduo_install_prompt_dismissed_v1';
   static const String androidApkUrl =
-      'https://github.com/ntc30/panierduo/releases/latest/download/panierduo-android.apk';
+      'https://github.com/ntc30/panierduo/releases/latest/download/smartpanier.apk';
 
   static Future<bool> shouldAutoShow() async {
     if (!kIsWeb) return false;
@@ -304,11 +304,6 @@ class _InstallStep extends StatelessWidget {
 
   final String num;
   final String text;
-
-  Future<void> _downloadAndroidApk() async {
-    final uri = Uri.parse(InstallPromptSheet.androidApkUrl);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
 
   @override
   Widget build(BuildContext context) {

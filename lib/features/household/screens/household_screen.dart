@@ -542,6 +542,7 @@ class HouseholdScreen extends ConsumerWidget {
                           Clipboard.setData(ClipboardData(text: text));
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
+                              backgroundColor: AppColors.primary,
                               content: Text(
                                 'Invitation + lien copiés ! Collez-la dans WhatsApp ou SMS.',
                               ),

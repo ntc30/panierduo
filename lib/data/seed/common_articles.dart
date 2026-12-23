@@ -105,5 +105,19 @@ class CommonArticlesLibrary {
     CommonArticleTemplate(name: 'Liquide vaisselle', categoryKeyword: 'maison', defaultUnit: 'pièce'),
     CommonArticleTemplate(name: 'Éponges', categoryKeyword: 'maison', defaultUnit: 'lot'),
     CommonArticleTemplate(name: 'Sacs poubelle', categoryKeyword: 'maison', defaultUnit: 'lot'),
+
+    // Cadeaux, Noël & Événements
+    CommonArticleTemplate(name: 'Papier cadeau', categoryKeyword: 'cadeau', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Carte d’anniversaire', categoryKeyword: 'anniversaire', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Bougies d’anniversaire', categoryKeyword: 'anniversaire', defaultUnit: 'pack'),
+    CommonArticleTemplate(name: 'Ballons déco', categoryKeyword: 'anniversaire', defaultUnit: 'lot'),
+    CommonArticleTemplate(name: 'Chocolats de Noël', categoryKeyword: 'noël', defaultUnit: 'boîte'),
+    CommonArticleTemplate(name: 'Décorations de Noël', categoryKeyword: 'noël', defaultUnit: 'lot'),
+    CommonArticleTemplate(name: 'Coffret parfum', categoryKeyword: 'cadeau', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Livre', categoryKeyword: 'cadeau', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Bouquet de fleurs', categoryKeyword: 'cadeau', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Jeu de société', categoryKeyword: 'noël', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Bon cadeau', categoryKeyword: 'cadeau', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Bouteille de champagne', categoryKeyword: 'boisson', defaultUnit: 'pièce'),
   ];
 }

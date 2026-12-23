@@ -247,6 +247,123 @@ class _BackgroundPainter extends CustomPainter {
             ).createShader(bottomBlob),
         );
         break;
+
+      case AppBackgroundStyle.fruits:
+        _drawMotifPattern(
+          canvas,
+          size,
+          alpha: isDark ? 0.11 : 0.12,
+          glyphs: const [
+            Icons.apple_rounded,
+            Icons.local_grocery_store_rounded,
+            Icons.eco_rounded,
+            Icons.brightness_5_rounded,
+          ],
+          colors: const [
+            Color(0xFFEF4444),
+            Color(0xFFF97316),
+            Color(0xFFEAB308),
+            Color(0xFFEC4899),
+          ],
+        );
+        break;
+
+      case AppBackgroundStyle.veggies:
+        _drawMotifPattern(
+          canvas,
+          size,
+          alpha: isDark ? 0.12 : 0.13,
+          glyphs: const [
+            Icons.eco_rounded,
+            Icons.grass_rounded,
+            Icons.spa_rounded,
+            Icons.energy_savings_leaf_rounded,
+          ],
+          colors: const [
+            Color(0xFF16A34A),
+            Color(0xFF22C55E),
+            Color(0xFF65A30D),
+            Color(0xFF10B981),
+          ],
+        );
+        break;
+
+      case AppBackgroundStyle.nature:
+        _drawMotifPattern(
+          canvas,
+          size,
+          alpha: isDark ? 0.11 : 0.12,
+          glyphs: const [
+            Icons.park_rounded,
+            Icons.forest_rounded,
+            Icons.local_florist_rounded,
+            Icons.wb_sunny_outlined,
+          ],
+          colors: const [
+            Color(0xFF059669),
+            Color(0xFF10B981),
+            Color(0xFF0EA5E9),
+            Color(0xFFF59E0B),
+          ],
+        );
+        break;
+    }
+  }
+
+  void _drawMotifPattern(
+    Canvas canvas,
+    Size size, {
+    required double alpha,
+    required List<IconData> glyphs,
+    required List<Color> colors,
+  }) {
+    // Soft botanical backdrop tint
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colors.first.withValues(alpha: isDark ? 0.09 : 0.07),
+            baseBg,
+            colors.last.withValues(alpha: isDark ? 0.08 : 0.06),
+          ],
+        ).createShader(Offset.zero & size),
+    );
+
+    final stepX = compact ? 22.0 : 72.0;
+    final stepY = compact ? 22.0 : 72.0;
+    final iconSize = compact ? 11.0 : 28.0;
+    var row = 0;
+
+    for (double y = stepY * 0.45; y < size.height + stepY; y += stepY) {
+      final offsetX = row.isOdd ? stepX * 0.5 : 0.0;
+      var col = 0;
+      for (double x = offsetX + stepX * 0.4; x < size.width + stepX; x += stepX) {
+        final idx = (row * 3 + col) % glyphs.length;
+        final color = colors[(row + col) % colors.length].withValues(alpha: alpha);
+        final tp = TextPainter(
+          textDirection: TextDirection.ltr,
+          text: TextSpan(
+            text: String.fromCharCode(glyphs[idx].codePoint),
+            style: TextStyle(
+              fontSize: iconSize,
+              fontFamily: glyphs[idx].fontFamily,
+              package: glyphs[idx].fontPackage,
+              color: color,
+            ),
+          ),
+        )..layout();
+
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.rotate(((row + col) % 3 - 1) * 0.22);
+        tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+        canvas.restore();
+        col++;
+      }
+      row++;
     }
   }
 

@@ -42,7 +42,7 @@ class ListsScreen extends ConsumerWidget {
           } else if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Limite de 3 listes actives atteinte (plan Free).'),
+                content: Text('Impossible de créer la liste (nom vide ou limite atteinte).'),
               ),
             );
           }

@@ -9,24 +9,28 @@ class CategoryEditorResult {
     required this.name,
     required this.iconName,
     required this.colorHex,
+    this.kind = CategoryKind.aisle,
     this.deleted = false,
   });
 
   final String name;
   final String iconName;
   final String colorHex;
+  final CategoryKind kind;
   final bool deleted;
 }
 
-/// Feuille de création / modification / suppression d'un rayon :
+/// Feuille de création / modification / suppression d'une catégorie :
+/// - Type : Rayon / Personne / Événement
 /// - Aperçu en direct
-/// - 43 icônes thématiques
+/// - 51 icônes thématiques
 /// - Palette rapide de 24 couleurs + sélecteur libre HSL + code hexadécimal
 /// - Suppression avec confirmation et info de réaffectation des articles
 class CategoryEditorSheet extends StatefulWidget {
   const CategoryEditorSheet({
     super.key,
     this.existing,
+    this.initialKind = CategoryKind.aisle,
     this.canDelete = true,
     this.linkedProductCount = 0,
     this.linkedItemCount = 0,
@@ -34,6 +38,7 @@ class CategoryEditorSheet extends StatefulWidget {
   });
 
   final ShoppingCategory? existing;
+  final CategoryKind initialKind;
   final bool canDelete;
   final int linkedProductCount;
   final int linkedItemCount;
@@ -42,6 +47,7 @@ class CategoryEditorSheet extends StatefulWidget {
   static Future<CategoryEditorResult?> show(
     BuildContext context, {
     ShoppingCategory? existing,
+    CategoryKind initialKind = CategoryKind.aisle,
     bool canDelete = true,
     int linkedProductCount = 0,
     int linkedItemCount = 0,
@@ -54,6 +60,7 @@ class CategoryEditorSheet extends StatefulWidget {
       showDragHandle: false,
       builder: (_) => CategoryEditorSheet(
         existing: existing,
+        initialKind: initialKind,
         canDelete: canDelete,
         linkedProductCount: linkedProductCount,
         linkedItemCount: linkedItemCount,
@@ -116,6 +123,7 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
   late final TextEditingController _hexCtrl;
   late String _selectedIcon;
   late String _selectedColorHex;
+  late CategoryKind _selectedKind;
   bool _showCustomPalette = false;
   late HSLColor _hsl;
 
@@ -123,7 +131,11 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
-    _selectedIcon = widget.existing?.iconName ?? 'shopping_bag';
+    _selectedKind = widget.existing?.kind ?? widget.initialKind;
+    _selectedIcon = widget.existing?.iconName ??
+        (_selectedKind == CategoryKind.person
+            ? 'person'
+            : (_selectedKind == CategoryKind.event ? 'card_giftcard' : 'shopping_bag'));
     _selectedColorHex =
         (widget.existing?.colorHex ?? ShoppingCategory.colorPalette.first)
             .toUpperCase();
@@ -180,6 +192,7 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
         name: existing.name,
         iconName: existing.iconName,
         colorHex: existing.colorHex,
+        kind: existing.kind,
         deleted: true,
       ),
     );
@@ -194,6 +207,7 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
         name: name,
         iconName: _selectedIcon,
         colorHex: _selectedColorHex,
+        kind: _selectedKind,
       ),
     );
   }
@@ -203,8 +217,9 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
     final cs = Theme.of(context).colorScheme;
     final isEditing = widget.existing != null;
     final previewColor = AppColors.fromHex(_selectedColorHex);
-    final previewName =
-        _nameCtrl.text.trim().isEmpty ? 'Nom du rayon' : _nameCtrl.text.trim();
+    final previewName = _nameCtrl.text.trim().isEmpty
+        ? 'Nom (${_selectedKind.singularLabel.toLowerCase()})'
+        : _nameCtrl.text.trim();
 
     return SafeArea(
       top: false,
@@ -226,7 +241,7 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      isEditing ? 'Modifier le rayon' : 'Nouveau rayon',
+                      isEditing ? 'Modifier la catégorie' : 'Nouvelle catégorie',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -238,6 +253,35 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
                 ],
               ),
               const SizedBox(height: 8),
+
+              // Sous-catégorie : Rayon / Personne / Événement
+              SegmentedButton<CategoryKind>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                ),
+                segments: CategoryKind.values
+                    .map(
+                      (k) => ButtonSegment<CategoryKind>(
+                        value: k,
+                        icon: Icon(k.icon, size: 16),
+                        label: Text(k.singularLabel, style: const TextStyle(fontSize: 12)),
+                      ),
+                    )
+                    .toList(),
+                selected: {_selectedKind},
+                onSelectionChanged: (sel) => setState(() {
+                  _selectedKind = sel.first;
+                  if (widget.existing == null) {
+                    _selectedIcon = _selectedKind == CategoryKind.person
+                        ? 'person'
+                        : (_selectedKind == CategoryKind.event
+                            ? 'card_giftcard'
+                            : 'shopping_bag');
+                  }
+                }),
+              ),
+              const SizedBox(height: 12),
 
               // Aperçu en direct
               Container(
@@ -304,9 +348,13 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
                 autofocus: !isEditing,
                 textCapitalization: TextCapitalization.sentences,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Nom du rayon',
-                  hintText: 'Ex: Animalerie, Bébé, Bio, Cave à vins…',
+                decoration: InputDecoration(
+                  labelText: 'Nom (${_selectedKind.singularLabel.toLowerCase()})',
+                  hintText: _selectedKind == CategoryKind.person
+                      ? 'Ex: Maman, Emma, Lucas…'
+                      : (_selectedKind == CategoryKind.event
+                          ? 'Ex: Noël, Anniversaire, Cadeaux…'
+                          : 'Ex: Animalerie, Bébé, Bio, Cave à vins…'),
                 ),
               ),
               const SizedBox(height: 16),

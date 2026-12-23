@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform/invite_link_service.dart';
+import '../../core/theme/app_colors.dart';
 import '../agenda/screens/agenda_screen.dart';
 import '../catalog/screens/catalog_screen.dart';
 import '../household/screens/household_screen.dart';
@@ -21,14 +23,19 @@ class HomeShell extends ConsumerStatefulWidget {
 class _HomeShellState extends ConsumerState<HomeShell>
     with WidgetsBindingObserver {
   int _currentIndex = 0;
+  final List<int> _tabHistory = [];
   bool _checkedInstallPrompt = false;
+  bool _checkedPendingInvite = false;
   Timer? _syncTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowInstallPrompt());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _maybeShowPendingInvite();
+      await _maybeShowInstallPrompt();
+    });
     // Filet de sécurité : resynchronise toutes les 25s tant que l'app est ouverte
     // (utile si un réseau mobile met la WebSocket Realtime en veille).
     _syncTimer = Timer.periodic(const Duration(seconds: 25), (_) {
@@ -55,6 +62,119 @@ class _HomeShellState extends ConsumerState<HomeShell>
         unawaited(ref.read(shoppingControllerProvider.notifier).refreshFromCloud());
       }
     }
+  }
+
+  void _selectTab(int nextIndex) {
+    if (nextIndex == _currentIndex) return;
+    setState(() {
+      _tabHistory.add(_currentIndex);
+      if (_tabHistory.length > 20) _tabHistory.removeAt(0);
+      _currentIndex = nextIndex;
+    });
+  }
+
+  void _handleBack() {
+    if (_tabHistory.isNotEmpty) {
+      setState(() => _currentIndex = _tabHistory.removeLast());
+    } else if (_currentIndex != 0) {
+      setState(() => _currentIndex = 0);
+    }
+  }
+
+  Future<void> _maybeShowPendingInvite() async {
+    if (_checkedPendingInvite) return;
+    _checkedPendingInvite = true;
+    final code = await InviteLinkService.readPending();
+    if (code == null || !mounted) return;
+
+    final codeCtrl = TextEditingController(text: code);
+    String? error;
+    bool sending = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setStateDialog) => AlertDialog(
+          title: const Text('Invitation au foyer'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Le code d’invitation a été pré-rempli. Envoyez la demande pour rejoindre ce foyer (le propriétaire devra accepter).',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: codeCtrl,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Code d’invitation',
+                  prefixIcon: Icon(Icons.vpn_key_outlined),
+                ),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  error!,
+                  style: const TextStyle(
+                    color: AppColors.danger,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      await InviteLinkService.clear();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+              child: const Text('Ignorer'),
+            ),
+            FilledButton.icon(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      setStateDialog(() {
+                        sending = true;
+                        error = null;
+                      });
+                      final err = await ref
+                          .read(shoppingControllerProvider.notifier)
+                          .requestJoinByCode(codeCtrl.text);
+                      if (!ctx.mounted) return;
+                      if (err != null) {
+                        setStateDialog(() {
+                          sending = false;
+                          error = err;
+                        });
+                        return;
+                      }
+                      await InviteLinkService.clear();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            backgroundColor: AppColors.primary,
+                            content: Text(
+                              'Demande envoyée ! En attente de validation du propriétaire.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+              icon: const Icon(Icons.send_rounded, size: 17),
+              label: Text(sending ? 'Envoi…' : 'Envoyer'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _maybeShowInstallPrompt() async {
@@ -96,61 +216,69 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
     final pages = [
       const ShoppingListScreen(),
-      ListsScreen(onListSelected: () => setState(() => _currentIndex = 0)),
-      AgendaScreen(onOpenList: () => setState(() => _currentIndex = 0)),
+      ListsScreen(onListSelected: () => _selectTab(0)),
+      AgendaScreen(onOpenList: () => _selectTab(0)),
       const CatalogScreen(),
       const HouseholdScreen(),
     ];
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: IndexedStack(
-            index: _currentIndex,
-            children: pages,
+    final canPopApp = _tabHistory.isEmpty && _currentIndex == 0;
+
+    return PopScope(
+      canPop: canPopApp,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: IndexedStack(
+              index: _currentIndex,
+              children: pages,
+            ),
           ),
         ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (i) => setState(() => _currentIndex = i),
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.shopping_cart_outlined),
-            selectedIcon: Icon(Icons.shopping_cart_rounded),
-            label: 'Courses',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.list_alt_outlined),
-            selectedIcon: Icon(Icons.list_alt_rounded),
-            label: 'Listes',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month_rounded),
-            label: 'Agenda',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2_rounded),
-            label: 'Articles',
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: pendingJoinCount > 0,
-              label: Text('$pendingJoinCount', style: const TextStyle(fontSize: 10)),
-              child: const Icon(Icons.person_outline_rounded),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _currentIndex,
+          onDestinationSelected: _selectTab,
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.shopping_cart_outlined),
+              selectedIcon: Icon(Icons.shopping_cart_rounded),
+              label: 'Courses',
             ),
-            selectedIcon: Badge(
-              isLabelVisible: pendingJoinCount > 0,
-              label: Text('$pendingJoinCount', style: const TextStyle(fontSize: 10)),
-              child: const Icon(Icons.person_rounded),
+            const NavigationDestination(
+              icon: Icon(Icons.list_alt_outlined),
+              selectedIcon: Icon(Icons.list_alt_rounded),
+              label: 'Listes',
             ),
-            label: 'Mon compte',
-          ),
-        ],
+            const NavigationDestination(
+              icon: Icon(Icons.calendar_month_outlined),
+              selectedIcon: Icon(Icons.calendar_month_rounded),
+              label: 'Agenda',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.inventory_2_outlined),
+              selectedIcon: Icon(Icons.inventory_2_rounded),
+              label: 'Articles',
+            ),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: pendingJoinCount > 0,
+                label: Text('$pendingJoinCount', style: const TextStyle(fontSize: 10)),
+                child: const Icon(Icons.person_outline_rounded),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: pendingJoinCount > 0,
+                label: Text('$pendingJoinCount', style: const TextStyle(fontSize: 10)),
+                child: const Icon(Icons.person_rounded),
+              ),
+              label: 'Mon compte',
+            ),
+          ],
+        ),
       ),
     );
   }

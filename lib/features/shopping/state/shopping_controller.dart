@@ -547,6 +547,15 @@ class ShoppingController extends Notifier<ShoppingState> {
     if (RegExp(r'(lessive|éponge|liquide vaisselle|sac poubelle|essuie-tout|sopalin|papier toilette|javel|nettoyant)').hasMatch(n)) {
       return _categoryIdMatching('maison');
     }
+    if (RegExp(r'(noël|noel|sapin|guirlande|réveillon)').hasMatch(n)) {
+      return _categoryIdMatching('noël');
+    }
+    if (RegExp(r'(anniversaire|bougie|ballon|carte d’anniv)').hasMatch(n)) {
+      return _categoryIdMatching('anniversaire');
+    }
+    if (RegExp(r'(cadeau|coffret|parfum|jouet|bon cadeau)').hasMatch(n)) {
+      return _categoryIdMatching('cadeau');
+    }
     return _categoryIdMatching('épicerie');
   }
 
@@ -606,6 +615,7 @@ class ShoppingController extends Notifier<ShoppingState> {
         ? brand.trim()
         : linkedProduct?.brand;
     final resolvedPrice = unitPrice ?? linkedProduct?.defaultPrice;
+    final resolvedPhoto = linkedProduct?.photoUrl;
 
     final items = [...state.snapshot.items];
     final existingIdx = items.indexWhere(
@@ -623,6 +633,7 @@ class ShoppingController extends Notifier<ShoppingState> {
         quantity: current.quantity + quantity,
         brand: resolvedBrand ?? current.brand,
         unitPrice: resolvedPrice ?? current.unitPrice,
+        photoUrl: resolvedPhoto ?? current.photoUrl,
         note: (note != null && note.trim().isNotEmpty) ? note.trim() : current.note,
       );
       items[existingIdx] = savedItem;
@@ -637,6 +648,7 @@ class ShoppingController extends Notifier<ShoppingState> {
         unit: unit,
         brand: resolvedBrand,
         unitPrice: resolvedPrice,
+        photoUrl: resolvedPhoto,
         note: (note != null && note.trim().isNotEmpty) ? note.trim() : null,
         addedByUserId: actorId,
         approvalStatus: requiresApproval
@@ -1046,6 +1058,9 @@ class ShoppingController extends Notifier<ShoppingState> {
     required String unit,
     String? brand,
     double? unitPrice,
+    String? photoUrl,
+    bool updatePhoto = false,
+    bool? needsVote,
     String? note,
   }) {
     final items = [...state.snapshot.items];
@@ -1065,12 +1080,15 @@ class ShoppingController extends Notifier<ShoppingState> {
       clearBrand: trimmedBrand == null || trimmedBrand.isEmpty,
       unitPrice: unitPrice,
       clearPrice: unitPrice == null,
+      photoUrl: updatePhoto ? photoUrl : items[idx].photoUrl,
+      clearPhoto: updatePhoto && (photoUrl == null || photoUrl.isEmpty),
+      needsVote: needsVote ?? items[idx].needsVote,
       note: (trimmedNote != null && trimmedNote.isNotEmpty) ? trimmedNote : null,
       clearNote: trimmedNote == null || trimmedNote.isEmpty,
     );
     items[idx] = updated;
 
-    // Synchronise aussi le rayon/unité/marque/prix par défaut du produit lié
+    // Synchronise aussi le rayon/unité/marque/prix/photo par défaut du produit lié
     final products = [...state.snapshot.products];
     if (updated.productId != null) {
       final pIdx = products.indexWhere((p) => p.id == updated.productId);
@@ -1083,6 +1101,8 @@ class ShoppingController extends Notifier<ShoppingState> {
           clearBrand: updated.brand == null,
           defaultPrice: updated.unitPrice,
           clearPrice: updated.unitPrice == null,
+          photoUrl: updatePhoto ? updated.photoUrl : products[pIdx].photoUrl,
+          clearPhoto: updatePhoto && updated.photoUrl == null,
         );
       }
     }
@@ -1095,6 +1115,116 @@ class ShoppingController extends Notifier<ShoppingState> {
         final pIdx = products.indexWhere((p) => p.id == updated.productId);
         if (pIdx >= 0) unawaited(_cloud!.upsertProduct(products[pIdx]));
       }
+    }
+  }
+
+  /// Met à jour rapidement la photo d'un article (et de son produit catalogue lié).
+  void updateItemPhoto(String itemId, String? photoUrl) {
+    final items = [...state.snapshot.items];
+    final idx = items.indexWhere((i) => i.id == itemId);
+    if (idx < 0) return;
+    final clean = (photoUrl != null && photoUrl.isNotEmpty) ? photoUrl : null;
+    final updated = items[idx].copyWith(
+      photoUrl: clean,
+      clearPhoto: clean == null,
+    );
+    items[idx] = updated;
+
+    final products = [...state.snapshot.products];
+    Product? updatedProduct;
+    if (updated.productId != null) {
+      final pIdx = products.indexWhere((p) => p.id == updated.productId);
+      if (pIdx >= 0) {
+        updatedProduct = products[pIdx].copyWith(
+          photoUrl: clean,
+          clearPhoto: clean == null,
+        );
+        products[pIdx] = updatedProduct;
+      }
+    }
+
+    unawaited(AppHaptics.light());
+    _commit(
+      state.snapshot.copyWith(items: items, products: products),
+      syncEvent: clean != null ? 'Photo ajoutée' : 'Photo retirée',
+    );
+    if (_cloud != null) {
+      unawaited(_cloud!.upsertItem(updated));
+      if (updatedProduct != null) unawaited(_cloud!.upsertProduct(updatedProduct));
+    }
+  }
+
+  /// Demande ou retire une validation par vote (pouce vert / pouce rouge).
+  void toggleItemNeedsVote(String itemId, bool needsVote) {
+    final items = [...state.snapshot.items];
+    final idx = items.indexWhere((i) => i.id == itemId);
+    if (idx < 0) return;
+    final updated = items[idx].copyWith(needsVote: needsVote);
+    items[idx] = updated;
+
+    final notifs = [...state.snapshot.notifications];
+    HouseholdNotification? createdNotif;
+    if (needsVote) {
+      createdNotif = _buildNotification(
+        type: 'approval_needed',
+        title: '${state.currentUser.displayName} demande votre avis : ${updated.name}',
+        body: 'Votez 👍 ou 👎 dans la liste',
+        listId: updated.listId,
+      );
+      notifs.insert(0, createdNotif);
+    }
+
+    unawaited(AppHaptics.light());
+    _commit(
+      state.snapshot.copyWith(items: items, notifications: notifs),
+      syncEvent: needsVote ? 'Demande d’avis envoyée 👍👎' : null,
+    );
+    if (_cloud != null) {
+      unawaited(_cloud!.upsertItem(updated));
+      if (createdNotif != null) unawaited(_cloud!.insertNotification(createdNotif));
+    }
+  }
+
+  /// Vote pouce vert ('up') ou pouce rouge ('down') d'un membre sur un article.
+  void voteOnItem(String itemId, String vote) {
+    final items = [...state.snapshot.items];
+    final idx = items.indexWhere((i) => i.id == itemId);
+    if (idx < 0) return;
+    final current = items[idx];
+    final uid = state.snapshot.currentUserId;
+    final nextVotes = Map<String, String>.from(current.votes);
+    final toggledOff = nextVotes[uid] == vote;
+    if (toggledOff) {
+      nextVotes.remove(uid);
+    } else {
+      nextVotes[uid] = vote;
+    }
+
+    final updated = current.copyWith(
+      votes: nextVotes,
+      needsVote: true,
+    );
+    items[idx] = updated;
+
+    final notifs = [...state.snapshot.notifications];
+    HouseholdNotification? createdNotif;
+    if (!toggledOff) {
+      createdNotif = _buildNotification(
+        type: vote == 'up' ? 'item_approved' : 'item_rejected',
+        title:
+            '${state.currentUser.displayName} a voté ${vote == 'up' ? '👍' : '👎'} : ${updated.name}',
+        listId: updated.listId,
+      );
+      notifs.insert(0, createdNotif);
+    }
+
+    unawaited(vote == 'up' ? AppHaptics.success() : AppHaptics.medium());
+    _commit(
+      state.snapshot.copyWith(items: items, notifications: notifs),
+    );
+    if (_cloud != null) {
+      unawaited(_cloud!.upsertItem(updated));
+      if (createdNotif != null) unawaited(_cloud!.insertNotification(createdNotif));
     }
   }
 
@@ -1126,12 +1256,16 @@ class ShoppingController extends Notifier<ShoppingState> {
     String defaultUnit = 'pièce',
     String? brand,
     double? defaultPrice,
+    String? photoUrl,
     bool isFavorite = false,
   }) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return null;
     final cleanBrand = (brand != null && brand.trim().isNotEmpty)
         ? brand.trim()
+        : null;
+    final cleanPhoto = (photoUrl != null && photoUrl.isNotEmpty)
+        ? photoUrl
         : null;
 
     // Évite les doublons (insensible à la casse)
@@ -1147,6 +1281,8 @@ class ShoppingController extends Notifier<ShoppingState> {
         clearBrand: cleanBrand == null,
         defaultPrice: defaultPrice,
         clearPrice: defaultPrice == null,
+        photoUrl: cleanPhoto,
+        clearPhoto: cleanPhoto == null,
         isFavorite: isFavorite,
       );
       final products = state.snapshot.products
@@ -1170,6 +1306,7 @@ class ShoppingController extends Notifier<ShoppingState> {
       defaultQuantity: 1,
       brand: cleanBrand,
       defaultPrice: defaultPrice,
+      photoUrl: cleanPhoto,
       isFavorite: isFavorite,
       purchaseCount: 0,
     );
@@ -1189,12 +1326,16 @@ class ShoppingController extends Notifier<ShoppingState> {
     required String defaultUnit,
     String? brand,
     double? defaultPrice,
+    String? photoUrl,
     required bool isFavorite,
   }) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
     final cleanBrand = (brand != null && brand.trim().isNotEmpty)
         ? brand.trim()
+        : null;
+    final cleanPhoto = (photoUrl != null && photoUrl.isNotEmpty)
+        ? photoUrl
         : null;
     Product? updated;
     final products = state.snapshot.products.map((p) {
@@ -1207,6 +1348,8 @@ class ShoppingController extends Notifier<ShoppingState> {
         clearBrand: cleanBrand == null,
         defaultPrice: defaultPrice,
         clearPrice: defaultPrice == null,
+        photoUrl: cleanPhoto,
+        clearPhoto: cleanPhoto == null,
         isFavorite: isFavorite,
       );
       return updated!;
@@ -1456,7 +1599,12 @@ class ShoppingController extends Notifier<ShoppingState> {
     }
   }
 
-  void addCustomCategory({required String name, required String iconName, required String colorHex}) {
+  void addCustomCategory({
+    required String name,
+    required String iconName,
+    required String colorHex,
+    CategoryKind kind = CategoryKind.aisle,
+  }) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
     final nextOrder = state.snapshot.categories.length;
@@ -1467,11 +1615,12 @@ class ShoppingController extends Notifier<ShoppingState> {
       iconName: iconName,
       colorHex: colorHex.toUpperCase(),
       sortOrder: nextOrder,
+      kind: kind,
     );
     unawaited(AppHaptics.success());
     _commit(
       state.snapshot.copyWith(categories: [...state.snapshot.categories, newCat]),
-      syncEvent: 'Rayon « $trimmed » créé',
+      syncEvent: 'Catégorie « $trimmed » créée',
     );
     if (_cloud != null) unawaited(_cloud!.insertCustomCategory(newCat));
   }
@@ -1481,6 +1630,7 @@ class ShoppingController extends Notifier<ShoppingState> {
     required String name,
     required String iconName,
     required String colorHex,
+    CategoryKind? kind,
   }) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
@@ -1491,6 +1641,7 @@ class ShoppingController extends Notifier<ShoppingState> {
         name: trimmed,
         iconName: iconName,
         colorHex: colorHex.toUpperCase(),
+        kind: kind ?? c.kind,
       );
       return updatedCat!;
     }).toList();
@@ -1498,7 +1649,7 @@ class ShoppingController extends Notifier<ShoppingState> {
     unawaited(AppHaptics.medium());
     _commit(
       state.snapshot.copyWith(categories: categories),
-      syncEvent: 'Rayon « $trimmed » mis à jour',
+      syncEvent: 'Catégorie « $trimmed » mise à jour',
     );
     if (_cloud != null) {
       unawaited(

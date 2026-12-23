@@ -296,6 +296,10 @@ class SupabaseSyncService {
             iconName: override?['custom_icon'] as String? ?? base.iconName,
             colorHex:
                 override?['custom_color_hex'] as String? ?? base.colorHex,
+            kind: CategoryKind.fromName(
+              (override?['custom_kind'] as String?) ??
+                  (c['kind'] as String?),
+            ),
             sortOrder: (override?['sort_order'] as num?)?.toInt() ??
                 (c['sort_order'] as num?)?.toInt() ??
                 0,
@@ -316,6 +320,7 @@ class SupabaseSyncService {
         defaultQuantity: (p['default_quantity'] as num?)?.toDouble() ?? 1,
         brand: p['brand'] as String?,
         defaultPrice: (p['default_price'] as num?)?.toDouble(),
+        photoUrl: p['photo_url'] as String?,
         isFavorite: p['is_favorite'] as bool? ?? false,
         purchaseCount: (p['purchase_count'] as num?)?.toInt() ?? 0,
         lastPurchasedAt: p['last_purchased_at'] != null
@@ -339,6 +344,7 @@ class SupabaseSyncService {
         unit: i['unit'] as String? ?? 'pièce',
         brand: i['brand'] as String?,
         unitPrice: (i['unit_price'] as num?)?.toDouble(),
+        photoUrl: i['photo_url'] as String?,
         note: i['note'] as String?,
         addedByUserId: i['added_by_user_id'] as String,
         isChecked: i['is_checked'] as bool? ?? false,
@@ -356,6 +362,8 @@ class SupabaseSyncService {
         approvedAt: i['approved_at'] != null
             ? DateTime.tryParse(i['approved_at'] as String)
             : null,
+        needsVote: i['needs_vote'] as bool? ?? false,
+        votes: ShoppingListItem.parseVotes(i['votes']),
       );
     }).toList();
 
@@ -488,22 +496,30 @@ class SupabaseSyncService {
   // ---- Opérations d'écriture (avec garde-fou silencieux si hors-ligne) ----
 
   Future<void> upsertProduct(Product product) async {
+    final base = {
+      'id': product.id,
+      'household_id': product.householdId,
+      'name': product.name,
+      'default_category_id': product.defaultCategoryId,
+      'default_unit': product.defaultUnit,
+      'default_quantity': product.defaultQuantity,
+      'brand': product.brand,
+      'default_price': product.defaultPrice,
+      'is_favorite': product.isFavorite,
+      'purchase_count': product.purchaseCount,
+      'last_purchased_at': product.lastPurchasedAt?.toIso8601String(),
+    };
     try {
       await _client.from('products').upsert({
-        'id': product.id,
-        'household_id': product.householdId,
-        'name': product.name,
-        'default_category_id': product.defaultCategoryId,
-        'default_unit': product.defaultUnit,
-        'default_quantity': product.defaultQuantity,
-        'brand': product.brand,
-        'default_price': product.defaultPrice,
-        'is_favorite': product.isFavorite,
-        'purchase_count': product.purchaseCount,
-        'last_purchased_at': product.lastPurchasedAt?.toIso8601String(),
+        ...base,
+        'photo_url': product.photoUrl,
       });
-    } catch (e) {
-      debugPrint('Supabase upsertProduct error: $e');
+    } catch (_) {
+      try {
+        await _client.from('products').upsert(base);
+      } catch (e) {
+        debugPrint('Supabase upsertProduct error: $e');
+      }
     }
   }
 
@@ -543,28 +559,38 @@ class SupabaseSyncService {
   }
 
   Future<void> upsertItem(ShoppingListItem item) async {
+    final base = {
+      'id': item.id,
+      'list_id': item.listId,
+      'product_id': item.productId,
+      'name': item.name,
+      'category_id': item.categoryId,
+      'quantity': item.quantity,
+      'unit': item.unit,
+      'brand': item.brand,
+      'unit_price': item.unitPrice,
+      'note': item.note,
+      'added_by_user_id': item.addedByUserId,
+      'is_checked': item.isChecked,
+      'checked_by_user_id': item.checkedByUserId,
+      'checked_at': item.checkedAt?.toIso8601String(),
+      'approval_status': item.approvalStatus.name,
+      'approved_by_user_id': item.approvedByUserId,
+      'approved_at': item.approvedAt?.toIso8601String(),
+    };
     try {
       await _client.from('shopping_list_items').upsert({
-        'id': item.id,
-        'list_id': item.listId,
-        'product_id': item.productId,
-        'name': item.name,
-        'category_id': item.categoryId,
-        'quantity': item.quantity,
-        'unit': item.unit,
-        'brand': item.brand,
-        'unit_price': item.unitPrice,
-        'note': item.note,
-        'added_by_user_id': item.addedByUserId,
-        'is_checked': item.isChecked,
-        'checked_by_user_id': item.checkedByUserId,
-        'checked_at': item.checkedAt?.toIso8601String(),
-        'approval_status': item.approvalStatus.name,
-        'approved_by_user_id': item.approvedByUserId,
-        'approved_at': item.approvedAt?.toIso8601String(),
+        ...base,
+        'photo_url': item.photoUrl,
+        'needs_vote': item.needsVote,
+        'votes': item.votes,
       });
-    } catch (e) {
-      debugPrint('Supabase upsertItem error: $e');
+    } catch (_) {
+      try {
+        await _client.from('shopping_list_items').upsert(base);
+      } catch (e) {
+        debugPrint('Supabase upsertItem error: $e');
+      }
     }
   }
 
@@ -717,17 +743,25 @@ class SupabaseSyncService {
   }
 
   Future<void> insertCustomCategory(ShoppingCategory category) async {
+    final base = {
+      'id': category.id,
+      'household_id': category.householdId,
+      'name': category.name,
+      'icon': category.iconName,
+      'color_hex': category.colorHex,
+      'sort_order': category.sortOrder,
+    };
     try {
       await _client.from('categories').insert({
-        'id': category.id,
-        'household_id': category.householdId,
-        'name': category.name,
-        'icon': category.iconName,
-        'color_hex': category.colorHex,
-        'sort_order': category.sortOrder,
+        ...base,
+        'kind': category.kind.name,
       });
-    } catch (e) {
-      debugPrint('Supabase insertCustomCategory error: $e');
+    } catch (_) {
+      try {
+        await _client.from('categories').insert(base);
+      } catch (e) {
+        debugPrint('Supabase insertCustomCategory error: $e');
+      }
     }
   }
 
@@ -737,8 +771,7 @@ class SupabaseSyncService {
   }) async {
     try {
       if (category.isGlobal) {
-        // Ne modifie jamais la ligne globale : sauvegarde une surcharge pour ce foyer.
-        await _client.from('household_category_orders').upsert({
+        final base = {
           'household_id': householdId,
           'category_id': category.id,
           'sort_order': category.sortOrder,
@@ -746,13 +779,29 @@ class SupabaseSyncService {
           'custom_icon': category.iconName,
           'custom_color_hex': category.colorHex,
           'is_hidden': false,
-        });
+        };
+        try {
+          await _client.from('household_category_orders').upsert({
+            ...base,
+            'custom_kind': category.kind.name,
+          });
+        } catch (_) {
+          await _client.from('household_category_orders').upsert(base);
+        }
       } else {
-        await _client.from('categories').update({
+        final base = {
           'name': category.name,
           'icon': category.iconName,
           'color_hex': category.colorHex,
-        }).eq('id', category.id);
+        };
+        try {
+          await _client.from('categories').update({
+            ...base,
+            'kind': category.kind.name,
+          }).eq('id', category.id);
+        } catch (_) {
+          await _client.from('categories').update(base).eq('id', category.id);
+        }
       }
     } catch (e) {
       debugPrint('Supabase updateCategory error: $e');

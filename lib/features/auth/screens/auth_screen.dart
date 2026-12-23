@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/invite_link_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../shopping/state/shopping_controller.dart';
 import '../state/auth_controller.dart';
@@ -17,7 +18,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool _obscurePassword = true;
   bool _submitting = false;
   String? _error;
+  bool _isSuccessMessage = false;
   String _selectedColor = '#10B981';
+
+  bool _looksLikeSuccess(String msg) {
+    final lower = msg.toLowerCase();
+    return lower.contains('compte créé') ||
+        lower.contains('vérifiez votre boîte') ||
+        lower.contains('email de réinitialisation envoyé') ||
+        lower.contains('invitation');
+  }
 
   final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
@@ -90,6 +100,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     setState(() {
       _submitting = false;
       _error = err;
+      _isSuccessMessage = err != null && _looksLikeSuccess(err);
     });
   }
 
@@ -102,7 +113,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     if (!mounted) return;
     setState(() {
       _submitting = false;
-      if (err != null) _error = err;
+      if (err != null) {
+        _error = err;
+        _isSuccessMessage = false;
+      }
     });
   }
 
@@ -209,6 +223,42 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     ],
                   ),
                   const SizedBox(height: 22),
+                  if (InviteLinkService.pendingCode != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.group_add_rounded,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Invitation détectée (code ${InviteLinkService.pendingCode}). Connectez-vous pour rejoindre le foyer !',
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   Text(
                     _isSignUp
                         ? 'Créez votre compte'
@@ -348,17 +398,39 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
-                        color: AppColors.danger.withValues(alpha: 0.14),
+                        color: (_isSuccessMessage ? AppColors.primary : AppColors.danger)
+                            .withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.danger.withValues(alpha: 0.45)),
-                      ),
-                      child: Text(
-                        _error!,
-                        style: const TextStyle(
-                          color: AppColors.danger,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
+                        border: Border.all(
+                          color: (_isSuccessMessage ? AppColors.primary : AppColors.danger)
+                              .withValues(alpha: 0.45),
                         ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _isSuccessMessage
+                                ? Icons.check_circle_outline_rounded
+                                : Icons.error_outline_rounded,
+                            size: 18,
+                            color: _isSuccessMessage
+                                ? AppColors.primary
+                                : AppColors.danger,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _error!,
+                              style: TextStyle(
+                                color: _isSuccessMessage
+                                    ? AppColors.primary
+                                    : AppColors.danger,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 12),

@@ -39,7 +39,7 @@ class AppSnapshot {
   final bool isDarkMode;
 
   /// Snapshot vide utilisé en mode Supabase Cloud (zéro membre/donnée démo).
-  factory AppSnapshot.empty({bool isDarkMode = true}) => AppSnapshot(
+  factory AppSnapshot.empty({bool isDarkMode = false}) => AppSnapshot(
         currentUserId: '',
         users: const [],
         household: Household(
@@ -130,7 +130,7 @@ class AppSnapshot {
           .map((e) => HouseholdNotification.fromJson(e as Map<String, dynamic>))
           .toList(),
       activeListId: json['active_list_id'] as String? ?? (lists.isNotEmpty ? lists.first.id : ''),
-      isDarkMode: json['is_dark_mode'] as bool? ?? true,
+      isDarkMode: json['is_dark_mode'] as bool? ?? false,
     );
   }
 }
@@ -414,7 +414,7 @@ class InitialSeed {
       lists: lists,
       items: items,
       activeListId: weeklyListId,
-      isDarkMode: true,
+      isDarkMode: false,
     );
   }
 }
