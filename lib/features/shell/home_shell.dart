@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,14 +18,43 @@ class HomeShell extends ConsumerStatefulWidget {
   ConsumerState<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends ConsumerState<HomeShell> {
+class _HomeShellState extends ConsumerState<HomeShell>
+    with WidgetsBindingObserver {
   int _currentIndex = 0;
   bool _checkedInstallPrompt = false;
+  Timer? _syncTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowInstallPrompt());
+    // Filet de sécurité : resynchronise toutes les 25s tant que l'app est ouverte
+    // (utile si un réseau mobile met la WebSocket Realtime en veille).
+    _syncTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (!mounted) return;
+      final s = ref.read(shoppingControllerProvider);
+      if (s.isCloudSynced) {
+        unawaited(ref.read(shoppingControllerProvider.notifier).refreshFromCloud());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final s = ref.read(shoppingControllerProvider);
+      if (s.isCloudSynced) {
+        unawaited(ref.read(shoppingControllerProvider.notifier).refreshFromCloud());
+      }
+    }
   }
 
   Future<void> _maybeShowInstallPrompt() async {

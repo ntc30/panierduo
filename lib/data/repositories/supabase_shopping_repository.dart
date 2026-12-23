@@ -58,6 +58,7 @@ class SupabaseSyncService {
 
   final SupabaseClient _client;
   RealtimeChannel? _channel;
+  String? _subscribedHouseholdId;
 
   User? get currentAuthUser => _client.auth.currentUser;
 
@@ -393,13 +394,18 @@ class SupabaseSyncService {
     );
   }
 
-  /// Écoute les changements temps réel du foyer (articles, listes, produits, rayons).
+  /// Écoute les changements temps réel du foyer (articles, listes, produits, rayons, membres).
+  /// Idempotent : ne détruit jamais le canal s'il écoute déjà ce même foyer.
   void subscribeToChanges(
     String householdId,
     void Function(String table, PostgresChangeEvent event) onChange,
   ) {
+    if (_channel != null && _subscribedHouseholdId == householdId) {
+      return;
+    }
     unsubscribe();
-    final channel = _client.channel('panierduo_$householdId');
+    _subscribedHouseholdId = householdId;
+    final channel = _client.channel('smartpanier_$householdId');
 
     channel
       ..onPostgresChanges(
@@ -450,6 +456,18 @@ class SupabaseSyncService {
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
         schema: 'public',
+        table: 'households',
+        callback: (payload) => onChange('households', payload.eventType),
+      )
+      ..onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'users',
+        callback: (payload) => onChange('users', payload.eventType),
+      )
+      ..onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
         table: 'household_join_requests',
         callback: (payload) =>
             onChange('household_join_requests', payload.eventType),
@@ -463,6 +481,7 @@ class SupabaseSyncService {
     if (_channel != null) {
       unawaited(_client.removeChannel(_channel!));
       _channel = null;
+      _subscribedHouseholdId = null;
     }
   }
 

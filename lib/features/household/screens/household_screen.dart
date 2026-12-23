@@ -231,8 +231,11 @@ class HouseholdScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Mon compte')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      body: RefreshIndicator(
+        onRefresh: () => controller.refreshFromCloud(showToast: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           // Carte Mon compte connecté
           Container(
@@ -948,6 +951,7 @@ class HouseholdScreen extends ConsumerWidget {
             ],
           ),
         ],
+        ),
       ),
     );
   }

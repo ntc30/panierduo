@@ -249,6 +249,7 @@ class ShoppingController extends Notifier<ShoppingState> {
   bool _initialized = false;
   Timer? _realtimeDebounce;
   bool _hasLoadedCloudOnce = false;
+  bool _isRefreshing = false;
 
   String _newId(String prefix) =>
       _cloud != null ? _uuid.v4() : '${prefix}_${_uuid.v4().substring(0, 8)}';
@@ -324,6 +325,8 @@ class ShoppingController extends Notifier<ShoppingState> {
   Future<void> refreshFromCloud({bool showToast = false}) async {
     final cloud = _cloud;
     if (cloud == null || cloud.currentAuthUser == null) return;
+    if (_isRefreshing && !showToast) return;
+    _isRefreshing = true;
     try {
       final remote = await cloud.loadSnapshot(
         isDarkMode: state.snapshot.isDarkMode,
@@ -352,12 +355,14 @@ class ShoppingController extends Notifier<ShoppingState> {
       unawaited(_repo.saveSnapshot(remote));
       cloud.subscribeToChanges(remote.household.id, (_, _) {
         _realtimeDebounce?.cancel();
-        _realtimeDebounce = Timer(const Duration(milliseconds: 280), () {
+        _realtimeDebounce = Timer(const Duration(milliseconds: 220), () {
           unawaited(refreshFromCloud());
         });
       });
     } catch (_) {
       // Hors-ligne (supermarché) : on conserve le cache local sans erreur bloquante.
+    } finally {
+      _isRefreshing = false;
     }
   }
 

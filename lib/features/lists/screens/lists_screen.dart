@@ -310,8 +310,11 @@ class ListsScreen extends ConsumerWidget {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Nouvelle liste'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      body: RefreshIndicator(
+        onRefresh: () => controller.refreshFromCloud(showToast: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
           if (activeLists.isEmpty)
             const Padding(
@@ -382,6 +385,7 @@ class ListsScreen extends ConsumerWidget {
               ),
           ],
         ],
+        ),
       ),
     );
   }
