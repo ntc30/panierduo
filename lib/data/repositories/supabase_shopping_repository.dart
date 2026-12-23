@@ -8,6 +8,7 @@ import '../models/app_user.dart';
 import '../models/category.dart';
 import '../models/household.dart';
 import '../models/household_notification.dart';
+import '../models/join_request.dart';
 import '../models/product.dart';
 import '../models/shopping_list.dart';
 import '../models/shopping_list_item.dart';
@@ -103,6 +104,7 @@ class SupabaseSyncService {
         .from('household_members')
         .select('household_id')
         .eq('user_id', user.id)
+        .order('joined_at', ascending: false)
         .limit(1)
         .maybeSingle();
     return row?['household_id'] as String?;
@@ -143,14 +145,48 @@ class SupabaseSyncService {
     return hhId;
   }
 
-  /// Rejoint un foyer existant par son code court (via la RPC RLS-safe).
-  Future<String> joinHouseholdByCode(String code) async {
+  /// Envoie une demande d'adhésion à un foyer par son code (en attente de validation).
+  Future<String> requestJoinHouseholdByCode(String code) async {
     await ensureProfile();
     final result = await _client.rpc(
-      'join_household_by_code',
+      'request_join_household_by_code',
       params: {'p_code': code.trim().toUpperCase()},
     );
     return result.toString();
+  }
+
+  /// Accepte une demande d'adhésion (profil Adulte ou Enfant).
+  Future<void> approveJoinRequest(
+    String requestId, {
+    HouseholdRole role = HouseholdRole.member,
+  }) async {
+    await _client.rpc(
+      'approve_join_request',
+      params: {'p_request_id': requestId, 'p_role': role.name},
+    );
+  }
+
+  /// Refuse une demande d'adhésion.
+  Future<void> rejectJoinRequest(String requestId) async {
+    await _client.rpc(
+      'reject_join_request',
+      params: {'p_request_id': requestId},
+    );
+  }
+
+  /// Charge les demandes en attente du foyer (visible par le propriétaire).
+  Future<List<JoinRequest>> _loadPendingJoinRequests(String hhId) async {
+    try {
+      final rows = await _client
+          .from('household_join_requests')
+          .select()
+          .eq('household_id', hhId)
+          .eq('status', 'pending')
+          .order('created_at', ascending: false);
+      return rows.map<JoinRequest>((r) => JoinRequest.fromJson(r)).toList();
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// Charge un snapshot complet synchronisé depuis PostgreSQL.
@@ -332,6 +368,10 @@ class SupabaseSyncService {
         .map<HouseholdNotification>((n) => HouseholdNotification.fromJson(n))
         .toList();
 
+    final pendingJoinRequests = household.ownerId == authUser.id
+        ? await _loadPendingJoinRequests(hhId)
+        : const <JoinRequest>[];
+
     var activeListId = preferredActiveListId ?? '';
     if (!lists.any((l) => l.id == activeListId)) {
       activeListId = lists.isNotEmpty ? lists.first.id : '';
@@ -347,6 +387,7 @@ class SupabaseSyncService {
       lists: lists,
       items: items,
       notifications: notifications,
+      pendingJoinRequests: pendingJoinRequests,
       activeListId: activeListId,
       isDarkMode: isDarkMode,
     );
@@ -405,6 +446,13 @@ class SupabaseSyncService {
         table: 'household_members',
         callback: (payload) =>
             onChange('household_members', payload.eventType),
+      )
+      ..onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'household_join_requests',
+        callback: (payload) =>
+            onChange('household_join_requests', payload.eventType),
       )
       ..subscribe();
 

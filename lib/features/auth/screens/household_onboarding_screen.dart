@@ -17,9 +17,20 @@ class HouseholdOnboardingScreen extends ConsumerStatefulWidget {
 class _HouseholdOnboardingScreenState
     extends ConsumerState<HouseholdOnboardingScreen> {
   bool _joining = false;
+  bool _requestSent = false;
   final _householdCtrl = TextEditingController(text: 'Mon Foyer');
   final _codeCtrl = TextEditingController();
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final inviteParam = Uri.base.queryParameters['invite']?.trim().toUpperCase();
+    if (inviteParam != null && inviteParam.length >= 4) {
+      _joining = true;
+      _codeCtrl.text = inviteParam;
+    }
+  }
 
   @override
   void dispose() {
@@ -42,7 +53,13 @@ class _HouseholdOnboardingScreenState
             setState(() => _error = 'Saisissez un code d’invitation valide.');
             return;
           }
-          await syncService.joinHouseholdByCode(code);
+          await syncService.requestJoinHouseholdByCode(code);
+          if (!mounted) return;
+          setState(() {
+            _requestSent = true;
+            _error = null;
+          });
+          return;
         } else {
           final name = _householdCtrl.text.trim();
           if (name.isEmpty) {
@@ -172,6 +189,31 @@ class _HouseholdOnboardingScreenState
                       ),
                     ],
                   ],
+                  if (_requestSent) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: cs.primary.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.mark_email_read_rounded, color: cs.primary),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'Demande envoyée ! Dès que le propriétaire accepte votre code dans « Mon compte », vous rejoindrez automatiquement le foyer.',
+                              style: TextStyle(fontSize: 12.5, height: 1.4),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (_error != null) ...[
                     const SizedBox(height: 10),
                     Text(
@@ -182,8 +224,18 @@ class _HouseholdOnboardingScreenState
                   const SizedBox(height: 22),
                   FilledButton.icon(
                     onPressed: _finish,
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    label: Text(_joining ? 'Rejoindre le foyer' : 'Commencer mes courses'),
+                    icon: Icon(
+                      _joining
+                          ? Icons.send_rounded
+                          : Icons.arrow_forward_rounded,
+                    ),
+                    label: Text(
+                      _joining
+                          ? (_requestSent
+                              ? 'Renvoyer la demande'
+                              : 'Envoyer la demande')
+                          : 'Commencer mes courses',
+                    ),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),

@@ -58,6 +58,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       },
     );
 
+    final pendingJoinCount = ref.watch(
+      shoppingControllerProvider
+          .select((s) => s.snapshot.pendingJoinRequests.length),
+    );
+
     final pages = [
       const ShoppingListScreen(),
       ListsScreen(onListSelected: () => setState(() => _currentIndex = 0)),
@@ -80,30 +85,38 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
         onDestinationSelected: (i) => setState(() => _currentIndex = i),
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.shopping_cart_outlined),
             selectedIcon: Icon(Icons.shopping_cart_rounded),
             label: 'Courses',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.list_alt_outlined),
             selectedIcon: Icon(Icons.list_alt_rounded),
             label: 'Listes',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
             selectedIcon: Icon(Icons.calendar_month_rounded),
             label: 'Agenda',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.inventory_2_outlined),
             selectedIcon: Icon(Icons.inventory_2_rounded),
             label: 'Articles',
           ),
           NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
+            icon: Badge(
+              isLabelVisible: pendingJoinCount > 0,
+              label: Text('$pendingJoinCount', style: const TextStyle(fontSize: 10)),
+              child: const Icon(Icons.person_outline_rounded),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: pendingJoinCount > 0,
+              label: Text('$pendingJoinCount', style: const TextStyle(fontSize: 10)),
+              child: const Icon(Icons.person_rounded),
+            ),
             label: 'Mon compte',
           ),
         ],

@@ -514,6 +514,21 @@ create policy "dpt_insert_self" on public.device_push_tokens for insert to authe
 create policy "dpt_update_self" on public.device_push_tokens for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and (household_id is null or public.is_household_member(household_id)));
 create policy "dpt_delete_self" on public.device_push_tokens for delete to authenticated using (user_id = (select auth.uid()));
 
+-- HOUSEHOLD_JOIN_REQUESTS (demandes d'adhésion soumises à validation du propriétaire)
+create table if not exists public.household_join_requests (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households (id) on delete cascade,
+  user_id uuid not null references public.users (id) on delete cascade,
+  requester_name text not null,
+  requester_color text not null default '#38BDF8',
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now(),
+  unique (household_id, user_id)
+);
+create index if not exists idx_hjr_household_status on public.household_join_requests (household_id, status);
+create index if not exists idx_hjr_user on public.household_join_requests (user_id);
+alter table public.household_join_requests enable row level security;
+
 -- =============================================================================
 -- 6. REALTIME
 -- =============================================================================

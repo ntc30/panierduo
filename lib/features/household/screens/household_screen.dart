@@ -97,6 +97,94 @@ class HouseholdScreen extends ConsumerWidget {
     );
   }
 
+  void _showJoinHouseholdDialog(BuildContext context, WidgetRef ref) {
+    final initialCode =
+        Uri.base.queryParameters['invite']?.trim().toUpperCase() ?? '';
+    final codeCtrl = TextEditingController(text: initialCode);
+    String? error;
+    bool sending = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setStateDialog) => AlertDialog(
+          title: const Text('Rejoindre un foyer'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Saisissez le code d’invitation partagé par le propriétaire du foyer. Il devra ensuite valider votre demande.',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: codeCtrl,
+                autofocus: true,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Code d’invitation',
+                  hintText: 'Ex: A7K92M',
+                  prefixIcon: Icon(Icons.vpn_key_outlined),
+                ),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  error!,
+                  style: const TextStyle(
+                    color: AppColors.danger,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(ctx),
+              child: const Text('Annuler'),
+            ),
+            FilledButton.icon(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      setStateDialog(() {
+                        sending = true;
+                        error = null;
+                      });
+                      final err = await ref
+                          .read(shoppingControllerProvider.notifier)
+                          .requestJoinByCode(codeCtrl.text);
+                      if (!ctx.mounted) return;
+                      if (err != null) {
+                        setStateDialog(() {
+                          sending = false;
+                          error = err;
+                        });
+                        return;
+                      }
+                      Navigator.pop(ctx);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Demande envoyée ! En attente de validation par le propriétaire.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+              icon: const Icon(Icons.send_rounded, size: 17),
+              label: Text(sending ? 'Envoi…' : 'Envoyer'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _confirmDeleteAccount(BuildContext context, WidgetRef ref) {
     final userId = ref.read(authControllerProvider).sessionUserId;
     if (userId == null) return;
@@ -427,9 +515,182 @@ class HouseholdScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 10),
+                Text(
+                  '1. Partagez ce code • 2. Votre proche le saisit dans Mon compte → Rejoindre • 3. Acceptez sa demande ci-dessous.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.4,
+                    color: cs.onSurface.withValues(alpha: 0.62),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: () {
+                          final url =
+                              'https://panierduo.pages.dev/?invite=${household.inviteCode}';
+                          final text =
+                              'Rejoins mon foyer « ${household.name} » sur SmartPanier !\n'
+                              'Code d’invitation : ${household.inviteCode}\n'
+                              'Lien : $url';
+                          Clipboard.setData(ClipboardData(text: text));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Invitation + lien copiés ! Collez-la dans WhatsApp ou SMS.',
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.share_rounded, size: 17),
+                        label: const Text('Partager'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            _showJoinHouseholdDialog(context, ref),
+                        icon: const Icon(Icons.group_add_rounded, size: 17),
+                        label: const Text('Rejoindre'),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
+
+          if (state.snapshot.pendingJoinRequests.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: AppColors.warning.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.person_add_alt_1_rounded,
+                        color: AppColors.warning,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Demandes en attente (${state.snapshot.pendingJoinRequests.length})',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.warning,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  for (final req in state.snapshot.pendingJoinRequests)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 17,
+                            backgroundColor:
+                                AppColors.fromHex(req.requesterColorHex),
+                            child: Text(
+                              req.requesterName.isNotEmpty
+                                  ? req.requesterName[0].toUpperCase()
+                                  : '?',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  req.requesterName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                Text(
+                                  'Souhaite rejoindre le foyer',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: cs.onSurface.withValues(alpha: 0.65),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                controller.rejectJoinRequest(req.id),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.danger,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            child: const Text('Refuser'),
+                          ),
+                          const SizedBox(width: 4),
+                          PopupMenuButton<HouseholdRole>(
+                            tooltip: 'Accepter',
+                            onSelected: (role) => controller.approveJoinRequest(
+                              req.id,
+                              role: role,
+                            ),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: HouseholdRole.member,
+                                child: Text('Accepter (Adulte)'),
+                              ),
+                              PopupMenuItem(
+                                value: HouseholdRole.child,
+                                child: Text('Accepter (Enfant)'),
+                              ),
+                            ],
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: cs.primary,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                'Accepter',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
 
           const SizedBox(height: 16),
 

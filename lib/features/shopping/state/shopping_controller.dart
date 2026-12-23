@@ -1589,6 +1589,60 @@ class ShoppingController extends Notifier<ShoppingState> {
     if (_cloud != null) unawaited(_cloud!.updateHousehold(updated));
   }
 
+  /// Envoie une demande d'adhésion à un autre foyer via son code d'invitation.
+  Future<String?> requestJoinByCode(String code) async {
+    final clean = code.trim().toUpperCase();
+    if (clean.length < 4) return 'Saisissez un code d’invitation valide.';
+    final cloud = _cloud;
+    if (cloud == null) {
+      return 'La validation de foyer nécessite la connexion Supabase.';
+    }
+    try {
+      await cloud.requestJoinHouseholdByCode(clean);
+      return null;
+    } catch (e) {
+      return e.toString().replaceFirst('Exception: ', '');
+    }
+  }
+
+  /// Accepte une demande d'adhésion (profil Adulte ou Enfant).
+  Future<void> approveJoinRequest(
+    String requestId, {
+    HouseholdRole role = HouseholdRole.member,
+  }) async {
+    final cloud = _cloud;
+    if (cloud == null) return;
+    try {
+      await cloud.approveJoinRequest(requestId, role: role);
+      unawaited(AppHaptics.success());
+      await refreshFromCloud();
+      state = state.copyWith(
+        lastSyncEvent:
+            'Demande acceptée (${role.isChild ? 'Enfant' : 'Adulte'})',
+      );
+    } catch (e) {
+      state = state.copyWith(
+        lastSyncEvent: e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
+  }
+
+  /// Refuse une demande d'adhésion.
+  Future<void> rejectJoinRequest(String requestId) async {
+    final cloud = _cloud;
+    if (cloud == null) return;
+    try {
+      await cloud.rejectJoinRequest(requestId);
+      unawaited(AppHaptics.medium());
+      await refreshFromCloud();
+      state = state.copyWith(lastSyncEvent: 'Demande refusée');
+    } catch (e) {
+      state = state.copyWith(
+        lastSyncEvent: e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
+  }
+
   /// Simule un ajout distant d'un autre membre du foyer (démo temps réel sans backend).
   void simulateRemoteMemberAddition() {
     final other = state.snapshot.users.firstWhere(

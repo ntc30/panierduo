@@ -3,6 +3,7 @@ import '../models/app_user.dart';
 import '../models/category.dart';
 import '../models/household.dart';
 import '../models/household_notification.dart';
+import '../models/join_request.dart';
 import '../models/product.dart';
 import '../models/shopping_list.dart';
 import '../models/shopping_list_item.dart';
@@ -19,6 +20,7 @@ class AppSnapshot {
     required this.lists,
     required this.items,
     this.notifications = const [],
+    this.pendingJoinRequests = const [],
     required this.activeListId,
     required this.isDarkMode,
   });
@@ -32,6 +34,7 @@ class AppSnapshot {
   final List<ShoppingList> lists;
   final List<ShoppingListItem> items;
   final List<HouseholdNotification> notifications;
+  final List<JoinRequest> pendingJoinRequests;
   final String activeListId;
   final bool isDarkMode;
 
@@ -66,6 +69,7 @@ class AppSnapshot {
     List<ShoppingList>? lists,
     List<ShoppingListItem>? items,
     List<HouseholdNotification>? notifications,
+    List<JoinRequest>? pendingJoinRequests,
     String? activeListId,
     bool? isDarkMode,
   }) {
@@ -79,6 +83,7 @@ class AppSnapshot {
       lists: lists ?? this.lists,
       items: items ?? this.items,
       notifications: notifications ?? this.notifications,
+      pendingJoinRequests: pendingJoinRequests ?? this.pendingJoinRequests,
       activeListId: activeListId ?? this.activeListId,
       isDarkMode: isDarkMode ?? this.isDarkMode,
     );

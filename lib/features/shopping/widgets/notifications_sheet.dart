@@ -35,6 +35,10 @@ class _NotificationsSheetState extends ConsumerState<NotificationsSheet> {
         return (Icons.cancel_rounded, AppColors.danger);
       case 'list_completed':
         return (Icons.celebration_rounded, cs.secondary);
+      case 'join_request':
+        return (Icons.person_add_alt_1_rounded, AppColors.warning);
+      case 'join_approved':
+        return (Icons.group_add_rounded, AppColors.primary);
       default:
         return (Icons.add_shopping_cart_rounded, cs.primary);
     }
