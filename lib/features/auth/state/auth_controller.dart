@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 import 'package:uuid/uuid.dart';
 
+import '../../../core/platform/push_notification_service.dart';
 import '../../../data/repositories/supabase_shopping_repository.dart';
 import '../../../data/seed/initial_seed.dart';
 
@@ -486,6 +487,7 @@ class AuthController extends Notifier<AuthState> {
   Future<void> signOut() async {
     final client = SupabaseConfig.clientOrNull;
     if (client != null) {
+      await PushNotificationService.unregisterOnSignOut();
       await client.auth.signOut();
       return;
     }
@@ -498,6 +500,7 @@ class AuthController extends Notifier<AuthState> {
     if (client != null) {
       // Sur Supabase, la suppression définitive passe idéalement par une Edge Function.
       // Ici on déconnecte proprement en mode MVP.
+      await PushNotificationService.unregisterOnSignOut();
       await client.auth.signOut();
       return;
     }

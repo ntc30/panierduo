@@ -73,12 +73,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
   }) async {
     if (!mounted) return;
     final controller = ref.read(shoppingControllerProvider.notifier);
-    if (ref.read(shoppingControllerProvider).isCloudSynced) {
+    final cleanListId = listId?.trim();
+    if (ref.read(shoppingControllerProvider).isCloudSynced ||
+        (cleanListId != null && cleanListId.isNotEmpty)) {
       await controller.refreshFromCloud();
     }
     if (!mounted) return;
 
-    final cleanListId = listId?.trim();
     if (cleanListId != null && cleanListId.isNotEmpty) {
       final exists = ref
           .read(shoppingControllerProvider)

@@ -1,6 +1,6 @@
 # SmartPanier — Documentation Technique & Guide de Reprise (IA / Dev)
 
-> **Dernière mise à jour :** 24 décembre 2026 (`ImageExportHelper` natif Android/iOS via `share_plus` + `path_provider` : partage direct **`Partager photo + prompt`** et export image fonctionnels dans l’APK ; bouton **`👁️`** pour masquer le nom de la liste ; bandeaux **`À valider`** & **`Avis demandés`** repliables/scrollables + **`Tout accepter`** ; flèche **`⌄`** sur les modales)  
+> **Dernière mise à jour :** 24 décembre 2026 (Nettoyage auto du jeton FCM au `signOut()` pour éviter tout conflit multi-compte ; `FLUTTER_NOTIFICATION_CLICK` Android + sync à froid ; demandes d’avis ciblées masquées dès réponse et sans auto-affichage pour la personne ciblée ; correctif RLS `upsert` live)  
 > **Application :** SmartPanier (liste de courses collaborative temps réel, hors-ligne, freemium)  
 > **Codebase :** Flutter unique (Web PWA · Android APK · iOS PWA) + Supabase (PostgreSQL · Auth · Realtime · Edge Functions)
 
@@ -266,6 +266,8 @@ d:\PROGRAMMATION\Courses\
 22. `ai_enrich_icons` (`supabase/migrations/20261224_ai_enrich_icons.sql`) — appliquée et vérifiée le 24/12/2026 (`enrich_icons` ajouté à `ai_requests_request_type_check` + `notify_admin_on_ai_request` + `apply_ai_request_result` mettant à jour `products.icon_emoji` et `shopping_list_items.icon_emoji` sans créer d’articles)
 23. `audit_hardening` (`supabase/migrations/20261224_audit_hardening.sql`) — appliquée et vérifiée le 24/12/2026 (suppression RPC legacy `join_household_by_code`, `revoke` REST sur `notify_admin_on_ai_request`, index `idx_shopping_items_vote_target`, normalisation `Coca zero`)
 24. `ai_requests_allow_delete_own_all_statuses` (`supabase/migrations/20261224_ai_requests_delete_own.sql`) — appliquée et vérifiée le 24/12/2026 (politique RLS `ai_requests_delete` autorisant le demandeur à supprimer ses propres demandes quel que soit leur statut, en plus de l’admin)
+25. `fix_items_insert_upsert_rls` (`supabase/migrations/20261224_fix_items_insert_upsert_rls.sql`) — appliquée et vérifiée le 24/12/2026 (corrige le rejet silencieux `42501` lors d’un `upsert()` par un autre membre du foyer : validation enfant, coche, vote, édition, photo)
+26. `fix_lists_insert_upsert_rls` (`supabase/migrations/20261224_fix_lists_insert_upsert_rls.sql`) — appliquée et vérifiée le 24/12/2026 (même correctif `upsert()` pour les listes partagées du foyer)
 
 ---
 

@@ -47,6 +47,7 @@ class PushNotificationService {
   static bool _messagingReady = false;
   static bool _listenersAttached = false;
   static String? _lastRegisteredKey;
+  static String? _lastToken;
   static SupabaseSyncService? _activeCloud;
   static String? _activeHouseholdId;
   static void Function({String? listId, String? title, String? body})?
@@ -147,6 +148,7 @@ class PushNotificationService {
       final cloud = _activeCloud;
       final householdId = _activeHouseholdId;
       if (cloud != null && householdId != null && newToken.trim().isNotEmpty) {
+        _lastToken = newToken.trim();
         _lastRegisteredKey = '$householdId|$newToken';
         unawaited(
           cloud.upsertPushToken(
@@ -256,6 +258,24 @@ class PushNotificationService {
     }
   }
 
+  /// Supprime le jeton FCM enregistré avant la déconnexion pour éviter tout conflit RLS
+  /// si un autre compte se connecte sur le même téléphone / navigateur.
+  static Future<void> unregisterOnSignOut() async {
+    final cloud = _activeCloud;
+    final token = _lastToken;
+    _lastRegisteredKey = null;
+    _lastToken = null;
+    _activeCloud = null;
+    _activeHouseholdId = null;
+    if (cloud != null && token != null && token.isNotEmpty) {
+      try {
+        await cloud.deletePushToken(token);
+      } catch (e) {
+        debugPrint('PushNotificationService.unregisterOnSignOut error: $e');
+      }
+    }
+  }
+
   static Future<void> _fetchAndUpsertToken({
     required SupabaseSyncService cloud,
     required String householdId,
@@ -265,6 +285,7 @@ class PushNotificationService {
         : await FirebaseMessaging.instance.getToken();
     if (token == null || token.trim().isEmpty) return;
 
+    _lastToken = token.trim();
     final key = '$householdId|$token';
     if (_lastRegisteredKey == key) return;
     _lastRegisteredKey = key;

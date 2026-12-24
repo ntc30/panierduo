@@ -674,8 +674,19 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
         !categories.any((c) => c.id == _selectedCategoryId)) {
       _selectedCategoryId = 'all';
     }
-    final voteRequestedItems =
-        unchecked.where((i) => i.needsVote || i.votes.isNotEmpty).toList();
+    final currentUid = state.snapshot.currentUserId;
+    final voteRequestedItems = unchecked.where((i) {
+      if (!i.needsVote && i.votes.isEmpty) return false;
+      final targetId = i.voteTargetUserId;
+      if (targetId != null && targetId.isNotEmpty) {
+        // Demande ciblée : disparaît du bandeau dès que la personne a voté.
+        if (i.voteBy(targetId) != null) return false;
+      } else if (i.voteBy(currentUid) != null) {
+        // Avis général : disparaît du bandeau pour celui qui a déjà voté.
+        return false;
+      }
+      return true;
+    }).toList();
 
     // Filtre actif selon magasin + onglet rayon
     final filteredItems = _selectedCategoryId == 'all'
@@ -1373,7 +1384,9 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                               ? '👍 Validé par $targetName'
                                               : (targetVote == 'down'
                                                   ? '👎 Refusé par $targetName'
-                                                  : '⏳ Avis demandé à $targetName'));
+                                                  : (targetId == currentUid
+                                                      ? '⏳ Ton avis est demandé'
+                                                      : '⏳ Avis demandé à $targetName')));
                                       return Padding(
                                         padding:
                                             const EdgeInsets.only(bottom: 6),
@@ -1962,12 +1975,19 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                       ],
                                                     ],
                                                   ),
-                                                  if (item.needsVote || item.votes.isNotEmpty) ...[
+                                                  if ((item.needsVote ||
+                                                          item.votes.isNotEmpty) &&
+                                                      !(item.voteTargetUserId ==
+                                                              currentUid &&
+                                                          item.voteBy(
+                                                                currentUid,
+                                                              ) !=
+                                                              null)) ...[
                                                     const SizedBox(height: 5),
                                                     Builder(
                                                       builder: (context) {
                                                         final myVote = item.voteBy(
-                                                          state.snapshot.currentUserId,
+                                                          currentUid,
                                                         );
                                                         final targetId = item.voteTargetUserId;
                                                         final targetName = targetId != null
@@ -1975,37 +1995,47 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                             : null;
                                                         final targetVote =
                                                             targetId != null ? item.voteBy(targetId) : null;
+                                                        final otherVotes = item.votes.entries
+                                                            .where((e) =>
+                                                                e.key != currentUid ||
+                                                                targetId == null)
+                                                            .toList();
                                                         return Wrap(
                                                           spacing: 6,
                                                           runSpacing: 4,
                                                           crossAxisAlignment: WrapCrossAlignment.center,
                                                           children: [
-                                                            _VoteChip(
-                                                              isUp: true,
-                                                              count: item.thumbsUpCount,
-                                                              selected: myVote == 'up',
-                                                              onTap: () => controller
-                                                                  .voteOnItem(item.id, 'up'),
-                                                            ),
-                                                            _VoteChip(
-                                                              isUp: false,
-                                                              count: item.thumbsDownCount,
-                                                              selected: myVote == 'down',
-                                                              onTap: () => controller
-                                                                  .voteOnItem(item.id, 'down'),
-                                                            ),
+                                                            if (targetId == null ||
+                                                                targetVote == null) ...[
+                                                              _VoteChip(
+                                                                isUp: true,
+                                                                count: item.thumbsUpCount,
+                                                                selected: myVote == 'up',
+                                                                onTap: () => controller
+                                                                    .voteOnItem(item.id, 'up'),
+                                                              ),
+                                                              _VoteChip(
+                                                                isUp: false,
+                                                                count: item.thumbsDownCount,
+                                                                selected: myVote == 'down',
+                                                                onTap: () => controller
+                                                                    .voteOnItem(item.id, 'down'),
+                                                              ),
+                                                            ],
                                                             if (targetName != null && targetVote == null)
                                                               Text(
-                                                                '⏳ Avis de $targetName',
+                                                                targetId == currentUid
+                                                                    ? '⏳ Ton avis est demandé'
+                                                                    : '⏳ Avis de $targetName',
                                                                 style: TextStyle(
                                                                   fontSize: 10.5,
                                                                   fontWeight: FontWeight.w700,
                                                                   color: AppColors.warning,
                                                                 ),
                                                               )
-                                                            else if (item.votes.isNotEmpty)
+                                                            else if (otherVotes.isNotEmpty)
                                                               Text(
-                                                                item.votes.entries
+                                                                otherVotes
                                                                     .map((e) =>
                                                                         '${e.value == 'up' ? '👍' : '👎'} ${state.userById(e.key).displayName}')
                                                                     .join(' · '),

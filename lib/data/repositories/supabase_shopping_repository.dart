@@ -760,6 +760,19 @@ class SupabaseSyncService {
     }
   }
 
+  /// Supprime le jeton FCM de cet appareil (évite les conflits multi-comptes à la déconnexion).
+  Future<void> deletePushToken(String token) async {
+    if (token.trim().isEmpty) return;
+    try {
+      await _client
+          .from('device_push_tokens')
+          .delete()
+          .eq('token', token.trim());
+    } catch (e) {
+      debugPrint('Supabase deletePushToken error: $e');
+    }
+  }
+
   /// Déclenche l'envoi FCM HTTP v1 aux autres appareils du foyer via Edge Function.
   Future<void> sendPushToHousehold({
     required String householdId,
