@@ -39,6 +39,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _brandCtrl;
   late final TextEditingController _priceCtrl;
+  late final TextEditingController _emojiCtrl;
   late String _categoryId;
   late String _unit;
   late bool _isFavorite;
@@ -58,6 +59,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
           ? widget.existing!.defaultPrice!.toStringAsFixed(2).replaceAll('.', ',')
           : '',
     );
+    _emojiCtrl = TextEditingController(text: widget.existing?.iconEmoji ?? '');
     _unit = widget.existing?.defaultUnit ?? 'pièce';
     _isFavorite = widget.existing?.isFavorite ?? false;
     _store = widget.existing?.defaultStore;
@@ -91,6 +93,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
     _nameCtrl.dispose();
     _brandCtrl.dispose();
     _priceCtrl.dispose();
+    _emojiCtrl.dispose();
     super.dispose();
   }
 
@@ -111,6 +114,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
     if (name.isEmpty || _categoryId.isEmpty) return;
     final brand = _brandCtrl.text.trim();
     final price = AppUnits.parsePrice(_priceCtrl.text);
+    final emoji = _emojiCtrl.text.trim();
     final controller = ref.read(shoppingControllerProvider.notifier);
 
     if (widget.existing != null) {
@@ -123,6 +127,8 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
         defaultPrice: price,
         defaultStore: _store,
         photoUrl: _photoUrl,
+        iconEmoji: emoji,
+        updateIconEmoji: true,
         isFavorite: _isFavorite,
       );
       widget.onSaved?.call(
@@ -138,6 +144,8 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
           clearStore: _store == null || _store!.isEmpty,
           photoUrl: _photoUrl,
           clearPhoto: _photoUrl == null,
+          iconEmoji: emoji.isEmpty ? null : emoji,
+          clearIconEmoji: emoji.isEmpty,
           isFavorite: _isFavorite,
         ),
       );
@@ -150,6 +158,7 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
         defaultPrice: price,
         defaultStore: _store,
         photoUrl: _photoUrl,
+        iconEmoji: emoji,
         isFavorite: _isFavorite,
       );
       if (created != null) widget.onSaved?.call(created);
@@ -196,16 +205,67 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
                 ],
               ),
               const SizedBox(height: 10),
-              TextField(
-                controller: _nameCtrl,
-                autofocus: !isEditing,
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.next,
-                onChanged: _onNameChanged,
-                decoration: const InputDecoration(
-                  labelText: 'Nom de l’article',
-                  hintText: 'Ex: Tomates cerises, Lait d’avoine…',
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _nameCtrl,
+                      autofocus: !isEditing,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      onChanged: _onNameChanged,
+                      decoration: const InputDecoration(
+                        labelText: 'Nom de l’article',
+                        hintText: 'Ex: Tomates cerises, Lait d’avoine…',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      SizedBox(
+                        width: 62,
+                        child: TextField(
+                          controller: _emojiCtrl,
+                          textAlign: TextAlign.center,
+                          onChanged: (_) => setState(() {}),
+                          style: const TextStyle(fontSize: 22),
+                          decoration: const InputDecoration(
+                            labelText: 'Icône',
+                            hintText: '🛒',
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_emojiCtrl.text.isNotEmpty)
+                        Positioned(
+                          top: -6,
+                          right: -6,
+                          child: InkWell(
+                            onTap: () => setState(() => _emojiCtrl.clear()),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              width: 20,
+                              height: 20,
+                              decoration: BoxDecoration(
+                                color: cs.surfaceContainerHigh,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: cs.outline.withValues(alpha: 0.7),
+                                ),
+                              ),
+                              child: const Icon(Icons.close_rounded, size: 12),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ),
               const SizedBox(height: 14),
               Text(
@@ -875,11 +935,21 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
                                                               photoUrl: product.photoUrl!,
                                                             ),
                                                           )
-                                                        : Icon(
-                                                            cat.iconData,
-                                                            size: 20,
-                                                            color: color,
-                                                          ),
+                                                        : (product.iconEmoji != null &&
+                                                                product.iconEmoji!.isNotEmpty
+                                                            ? Center(
+                                                                child: Text(
+                                                                  product.iconEmoji!,
+                                                                  style: const TextStyle(
+                                                                    fontSize: 20,
+                                                                  ),
+                                                                ),
+                                                              )
+                                                            : Icon(
+                                                                cat.iconData,
+                                                                size: 20,
+                                                                color: color,
+                                                              )),
                                                   ),
                                                   const SizedBox(width: 12),
                                                   Expanded(

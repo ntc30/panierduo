@@ -90,4 +90,118 @@ class AppUnits {
     if (val == null || val < 0) return null;
     return double.parse(val.toStringAsFixed(2));
   }
+
+  /// Normalise une unité pour comparaison/fusion (ex: "pièces" -> "pièce", "cl" -> "cL").
+  static String normalizeUnit(String raw) {
+    final u = raw.trim().toLowerCase();
+    switch (u) {
+      case 'piece':
+      case 'pieces':
+      case 'pièce':
+      case 'pièces':
+        return 'pièce';
+      case 'packs':
+      case 'pack':
+        return 'pack';
+      case 'boite':
+      case 'boites':
+      case 'boîte':
+      case 'boîtes':
+        return 'boîte';
+      case 'sachets':
+      case 'sachet':
+        return 'sachet';
+      case 'lots':
+      case 'lot':
+        return 'lot';
+      case 'kg':
+      case 'kilo':
+      case 'kilos':
+        return 'kg';
+      case 'g':
+      case 'gr':
+      case 'gramme':
+      case 'grammes':
+        return 'g';
+      case 'l':
+      case 'litre':
+      case 'litres':
+        return 'L';
+      case 'cl':
+        return 'cL';
+      default:
+        return raw.trim();
+    }
+  }
+
+  /// Clé normalisée d'un ingrédient pour fusionner singulier/pluriel, casse et accents.
+  /// Ex: "Œufs" / "oeuf" -> "oeuf", "Tomates" / "Tomate" -> "tomate".
+  static String normalizeIngredientKey(String raw) {
+    var s = raw
+        .trim()
+        .toLowerCase()
+        .replaceAll('œ', 'oe')
+        .replaceAll('æ', 'ae')
+        .replaceAll(RegExp(r'[àâä]'), 'a')
+        .replaceAll(RegExp(r'[éèêë]'), 'e')
+        .replaceAll(RegExp(r'[îï]'), 'i')
+        .replaceAll(RegExp(r'[ôö]'), 'o')
+        .replaceAll(RegExp(r'[ùûü]'), 'u')
+        .replaceAll('ç', 'c')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    final words = s.split(' ').map((w) {
+      if (w.length >= 4 && (w.endsWith('s') || w.endsWith('x'))) {
+        return w.substring(0, w.length - 1);
+      }
+      return w;
+    });
+    return words.join(' ');
+  }
+
+  /// Tente de fusionner deux quantités si les unités sont identiques ou convertibles
+  /// (`g` ↔ `kg`, `cL` ↔ `L`). Retourne `null` si les unités sont incompatibles.
+  static ({double quantity, String unit})? tryMergeQuantities(
+    double q1,
+    String u1,
+    double q2,
+    String u2,
+  ) {
+    final nu1 = normalizeUnit(u1);
+    final nu2 = normalizeUnit(u2);
+
+    if (nu1 == nu2) {
+      final sum = double.parse((q1 + q2).toStringAsFixed(3));
+      return (quantity: sum, unit: nu1);
+    }
+
+    // Masse : g <-> kg
+    if ((nu1 == 'g' || nu1 == 'kg') && (nu2 == 'g' || nu2 == 'kg')) {
+      final g1 = nu1 == 'kg' ? q1 * 1000 : q1;
+      final g2 = nu2 == 'kg' ? q2 * 1000 : q2;
+      final totalG = g1 + g2;
+      if (totalG >= 1000) {
+        return (
+          quantity: double.parse((totalG / 1000).toStringAsFixed(3)),
+          unit: 'kg',
+        );
+      }
+      return (quantity: double.parse(totalG.toStringAsFixed(2)), unit: 'g');
+    }
+
+    // Volume : cL <-> L
+    if ((nu1 == 'cL' || nu1 == 'L') && (nu2 == 'cL' || nu2 == 'L')) {
+      final c1 = nu1 == 'L' ? q1 * 100 : q1;
+      final c2 = nu2 == 'L' ? q2 * 100 : q2;
+      final totalCl = c1 + c2;
+      if (totalCl >= 100) {
+        return (
+          quantity: double.parse((totalCl / 100).toStringAsFixed(3)),
+          unit: 'L',
+        );
+      }
+      return (quantity: double.parse(totalCl.toStringAsFixed(2)), unit: 'cL');
+    }
+
+    return null;
+  }
 }

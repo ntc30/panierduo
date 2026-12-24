@@ -9,13 +9,18 @@ class ItemPhotoPicker {
 
   static final ImagePicker _picker = ImagePicker();
 
-  static Future<String?> pickAsDataUrl(ImageSource source) async {
+  static Future<String?> pickAsDataUrl(
+    ImageSource source, {
+    double maxWidth = 640,
+    double maxHeight = 640,
+    int imageQuality = 62,
+  }) async {
     try {
       final file = await _picker.pickImage(
         source: source,
-        maxWidth: 640,
-        maxHeight: 640,
-        imageQuality: 62,
+        maxWidth: maxWidth,
+        maxHeight: maxHeight,
+        imageQuality: imageQuality,
       );
       if (file == null) return null;
       final bytes = await file.readAsBytes();

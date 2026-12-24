@@ -10,6 +10,7 @@ class Product {
     this.defaultPrice,
     this.defaultStore,
     this.photoUrl,
+    this.iconEmoji,
     this.isFavorite = false,
     this.purchaseCount = 0,
     this.lastPurchasedAt,
@@ -25,6 +26,7 @@ class Product {
   final double? defaultPrice;
   final String? defaultStore;
   final String? photoUrl;
+  final String? iconEmoji;
   final bool isFavorite;
   final int purchaseCount;
   final DateTime? lastPurchasedAt;
@@ -42,6 +44,8 @@ class Product {
     bool clearStore = false,
     String? photoUrl,
     bool clearPhoto = false,
+    String? iconEmoji,
+    bool clearIconEmoji = false,
     bool? isFavorite,
     int? purchaseCount,
     DateTime? lastPurchasedAt,
@@ -57,6 +61,7 @@ class Product {
       defaultPrice: clearPrice ? null : (defaultPrice ?? this.defaultPrice),
       defaultStore: clearStore ? null : (defaultStore ?? this.defaultStore),
       photoUrl: clearPhoto ? null : (photoUrl ?? this.photoUrl),
+      iconEmoji: clearIconEmoji ? null : (iconEmoji ?? this.iconEmoji),
       isFavorite: isFavorite ?? this.isFavorite,
       purchaseCount: purchaseCount ?? this.purchaseCount,
       lastPurchasedAt: lastPurchasedAt ?? this.lastPurchasedAt,
@@ -74,6 +79,7 @@ class Product {
         'default_price': defaultPrice,
         'default_store': defaultStore,
         'photo_url': photoUrl,
+        'icon_emoji': iconEmoji,
         'is_favorite': isFavorite,
         'purchase_count': purchaseCount,
         'last_purchased_at': lastPurchasedAt?.toIso8601String(),
@@ -90,6 +96,7 @@ class Product {
         defaultPrice: (json['default_price'] as num?)?.toDouble(),
         defaultStore: json['default_store'] as String?,
         photoUrl: json['photo_url'] as String?,
+        iconEmoji: json['icon_emoji'] as String?,
         isFavorite: json['is_favorite'] as bool? ?? false,
         purchaseCount: (json['purchase_count'] as num?)?.toInt() ?? 0,
         lastPurchasedAt: json['last_purchased_at'] != null

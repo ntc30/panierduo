@@ -4,12 +4,15 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/feature_flags.dart';
+import '../../core/platform/ai_prompt_builder.dart';
+import '../models/ai_request.dart';
 import '../models/app_user.dart';
 import '../models/category.dart';
 import '../models/household.dart';
 import '../models/household_notification.dart';
 import '../models/join_request.dart';
 import '../models/product.dart';
+import '../models/recipe.dart';
 import '../models/shopping_list.dart';
 import '../models/shopping_list_item.dart';
 import '../seed/initial_seed.dart';
@@ -322,6 +325,7 @@ class SupabaseSyncService {
         defaultPrice: (p['default_price'] as num?)?.toDouble(),
         defaultStore: p['default_store'] as String?,
         photoUrl: p['photo_url'] as String?,
+        iconEmoji: p['icon_emoji'] as String?,
         isFavorite: p['is_favorite'] as bool? ?? false,
         purchaseCount: (p['purchase_count'] as num?)?.toInt() ?? 0,
         lastPurchasedAt: p['last_purchased_at'] != null
@@ -347,6 +351,7 @@ class SupabaseSyncService {
         unitPrice: (i['unit_price'] as num?)?.toDouble(),
         store: i['store'] as String?,
         photoUrl: i['photo_url'] as String?,
+        iconEmoji: i['icon_emoji'] as String?,
         note: i['note'] as String?,
         addedByUserId: i['added_by_user_id'] as String,
         isChecked: i['is_checked'] as bool? ?? false,
@@ -384,6 +389,11 @@ class SupabaseSyncService {
         ? await _loadPendingJoinRequests(hhId)
         : const <JoinRequest>[];
 
+    final isAdmin =
+        (authUser.email ?? '').toLowerCase() == kSmartPanierAdminEmail;
+    final aiRequests = await _loadAiRequests(hhId, isAdmin: isAdmin);
+    final recipes = await _loadRecipes(hhId);
+
     var activeListId = preferredActiveListId ?? '';
     if (!lists.any((l) => l.id == activeListId)) {
       activeListId = lists.isNotEmpty ? lists.first.id : '';
@@ -400,9 +410,45 @@ class SupabaseSyncService {
       items: items,
       notifications: notifications,
       pendingJoinRequests: pendingJoinRequests,
+      aiRequests: aiRequests,
+      recipes: recipes,
       activeListId: activeListId,
       isDarkMode: isDarkMode,
     );
+  }
+
+  Future<List<Recipe>> _loadRecipes(String hhId) async {
+    try {
+      final rows = await _client
+          .from('recipes')
+          .select()
+          .eq('household_id', hhId)
+          .order('created_at', ascending: false)
+          .limit(100);
+      return rows.map<Recipe>((r) => Recipe.fromJson(r)).toList();
+    } catch (e) {
+      debugPrint('Supabase _loadRecipes error: $e');
+      return const [];
+    }
+  }
+
+  Future<List<AiRequest>> _loadAiRequests(
+    String hhId, {
+    required bool isAdmin,
+  }) async {
+    try {
+      final query = _client.from('ai_requests').select();
+      final rows = isAdmin
+          ? await query.order('created_at', ascending: false).limit(100)
+          : await query
+              .eq('household_id', hhId)
+              .order('created_at', ascending: false)
+              .limit(50);
+      return rows.map<AiRequest>((r) => AiRequest.fromJson(r)).toList();
+    } catch (e) {
+      debugPrint('Supabase _loadAiRequests error: $e');
+      return const [];
+    }
   }
 
   /// Écoute les changements temps réel du foyer (articles, listes, produits, rayons, membres).
@@ -483,6 +529,18 @@ class SupabaseSyncService {
         callback: (payload) =>
             onChange('household_join_requests', payload.eventType),
       )
+      ..onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'ai_requests',
+        callback: (payload) => onChange('ai_requests', payload.eventType),
+      )
+      ..onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'recipes',
+        callback: (payload) => onChange('recipes', payload.eventType),
+      )
       ..subscribe();
 
     _channel = channel;
@@ -517,6 +575,7 @@ class SupabaseSyncService {
         ...base,
         'default_store': product.defaultStore,
         'photo_url': product.photoUrl,
+        'icon_emoji': product.iconEmoji,
       });
     } catch (_) {
       try {
@@ -606,6 +665,7 @@ class SupabaseSyncService {
         ...base,
         'store': item.store,
         'photo_url': item.photoUrl,
+        'icon_emoji': item.iconEmoji,
         'needs_vote': item.needsVote,
         'vote_target_user_id': item.voteTargetUserId,
         'votes': item.votes,
@@ -892,6 +952,94 @@ class SupabaseSyncService {
       }).eq('id', household.id);
     } catch (e) {
       debugPrint('Supabase updateHousehold error: $e');
+    }
+  }
+
+  // ---- Demandes IA (human-in-the-loop) ----
+
+  Future<void> insertAiRequest(AiRequest request) async {
+    await _client.from('ai_requests').insert({
+      'id': request.id,
+      'household_id': request.householdId,
+      'list_id': request.listId,
+      'requester_user_id': request.requesterUserId,
+      'requester_name': request.requesterName,
+      'request_type': request.requestType.dbValue,
+      'input_text': request.inputText,
+      'photo_url': request.photoUrl,
+      'ai_prompt': request.aiPrompt,
+      'status': request.status.dbValue,
+    });
+  }
+
+  Future<void> deleteAiRequest(String requestId) async {
+    await _client.from('ai_requests').delete().eq('id', requestId);
+  }
+
+  Future<int> applyAiRequestResult({
+    required String requestId,
+    required dynamic resultJson,
+    String? adminNote,
+  }) async {
+    final res = await _client.rpc(
+      'apply_ai_request_result',
+      params: {
+        'p_request_id': requestId,
+        'p_result': resultJson,
+        'p_admin_note': adminNote,
+      },
+    );
+    return (res as num?)?.toInt() ?? 0;
+  }
+
+  Future<void> rejectAiRequest({
+    required String requestId,
+    String? adminNote,
+  }) async {
+    await _client.rpc(
+      'reject_ai_request',
+      params: {
+        'p_request_id': requestId,
+        'p_admin_note': adminNote,
+      },
+    );
+  }
+
+  Future<void> deleteRecipe(String recipeId) async {
+    try {
+      await _client.from('recipes').delete().eq('id', recipeId);
+    } catch (e) {
+      debugPrint('Supabase deleteRecipe error: $e');
+    }
+  }
+
+  Future<void> updateRecipeFlags({
+    required String recipeId,
+    required bool isFavorite,
+    required bool isDone,
+    DateTime? doneAt,
+  }) async {
+    try {
+      await _client.from('recipes').update({
+        'is_favorite': isFavorite,
+        'is_done': isDone,
+        'done_at': doneAt?.toIso8601String(),
+      }).eq('id', recipeId);
+    } catch (e) {
+      debugPrint('Supabase updateRecipeFlags error: $e');
+    }
+  }
+
+  Future<void> updateRecipePhoto({
+    required String recipeId,
+    String? photoUrl,
+  }) async {
+    try {
+      await _client.from('recipes').update({
+        'photo_url': photoUrl,
+      }).eq('id', recipeId);
+    } catch (e) {
+      debugPrint('Supabase updateRecipePhoto error: $e');
     }
   }
 }

@@ -7,13 +7,16 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_units.dart';
 import '../../../core/constants/feature_flags.dart';
+import '../../../core/platform/ai_prompt_builder.dart';
 import '../../../core/platform/haptics.dart';
 import '../../../core/platform/system_notifications.dart';
+import '../../../data/models/ai_request.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/category.dart';
 import '../../../data/models/household.dart';
 import '../../../data/models/household_notification.dart';
 import '../../../data/models/product.dart';
+import '../../../data/models/recipe.dart';
 import '../../../data/models/shopping_list.dart';
 import '../../../data/models/shopping_list_item.dart';
 import '../../../data/repositories/local_shopping_repository.dart';
@@ -43,6 +46,8 @@ class ShoppingState {
     required this.isLoading,
     this.isCloudSynced = false,
     this.lastSyncEvent,
+    this.undoDeleteCount = 0,
+    this.lastDeletedItemName,
   });
 
   final AppSnapshot snapshot;
@@ -50,6 +55,10 @@ class ShoppingState {
   final bool isLoading;
   final bool isCloudSynced;
   final String? lastSyncEvent;
+  final int undoDeleteCount;
+  final String? lastDeletedItemName;
+
+  bool get canUndoDelete => undoDeleteCount > 0;
 
   AppUser get currentUser {
     if (snapshot.users.isEmpty) {
@@ -158,6 +167,50 @@ class ShoppingState {
       .where((n) => !n.isReadBy(snapshot.currentUserId))
       .length;
 
+  bool get isAiAdmin =>
+      (currentUser.email ?? '').trim().toLowerCase() == kSmartPanierAdminEmail;
+
+  List<AiRequest> get myAiRequests {
+    final uid = snapshot.currentUserId;
+    final list = snapshot.aiRequests
+        .where((r) => r.requesterUserId == uid || r.householdId == snapshot.household.id)
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
+  List<AiRequest> get allAiRequests {
+    final list = [...snapshot.aiRequests]
+      ..sort((a, b) {
+        if (a.isPending != b.isPending) return a.isPending ? -1 : 1;
+        return b.createdAt.compareTo(a.createdAt);
+      });
+    return list;
+  }
+
+  int get pendingAiRequestsCount =>
+      snapshot.aiRequests.where((r) => r.isPending).length;
+
+  List<Recipe> get sortedRecipes {
+    final copy = [...snapshot.recipes]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return copy;
+  }
+
+  /// Tickets de caisse scannés & validés (avec articles exploitables) pour générer des listes.
+  List<AiRequest> get completedReceiptScans {
+    final uid = snapshot.currentUserId;
+    final list = snapshot.aiRequests
+        .where((r) =>
+            r.requestType == AiRequestType.receiptScan &&
+            r.isCompleted &&
+            (r.requesterUserId == uid || r.householdId == snapshot.household.id) &&
+            r.resultItems.isNotEmpty)
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
   double get activeProgress {
     final approved = activeListItems.where((i) => i.isApproved).length;
     if (approved == 0) return 0;
@@ -245,6 +298,9 @@ class ShoppingState {
     bool? isCloudSynced,
     String? lastSyncEvent,
     bool clearSyncEvent = false,
+    int? undoDeleteCount,
+    String? lastDeletedItemName,
+    bool clearLastDeletedName = false,
   }) {
     return ShoppingState(
       snapshot: snapshot ?? this.snapshot,
@@ -252,6 +308,10 @@ class ShoppingState {
       isLoading: isLoading ?? this.isLoading,
       isCloudSynced: isCloudSynced ?? this.isCloudSynced,
       lastSyncEvent: clearSyncEvent ? null : (lastSyncEvent ?? this.lastSyncEvent),
+      undoDeleteCount: undoDeleteCount ?? this.undoDeleteCount,
+      lastDeletedItemName: clearLastDeletedName
+          ? null
+          : (lastDeletedItemName ?? this.lastDeletedItemName),
     );
   }
 }
@@ -273,6 +333,7 @@ class ShoppingController extends Notifier<ShoppingState> {
 
   static const _listsOrderPrefsKey = 'smartpanier_lists_order_v1';
   List<String> _savedListOrder = const [];
+  final List<ShoppingListItem> _deletedItemsHistory = [];
 
   Future<void> _loadSavedListOrder() async {
     final prefs = await SharedPreferences.getInstance();
@@ -600,7 +661,16 @@ class ShoppingController extends Notifier<ShoppingState> {
     if (RegExp(r'(poulet|bœuf|boeuf|steak|saumon|poisson|thon|viande|porc|dinde|crevette)').hasMatch(n)) {
       return _categoryIdMatching('viande');
     }
-    if (RegExp(r'(eau|jus|soda|bière|vin|café|thé|lait d|coca|boisson)').hasMatch(n)) {
+    if (RegExp(r'(huile|vinaigre|farine|sel|poivre|épice|epice|moutarde|mayonnaise|ketchup|sauce soja)').hasMatch(n)) {
+      return _categoryIdMatching('huile');
+    }
+    if (RegExp(r'(café|cafe|thé|the|céréale|cereale|confiture|miel|chocolat noir|biscuit|gâteau|gateau|sucre|cacao|pâte à tartiner)').hasMatch(n)) {
+      return _categoryIdMatching('petit-déj');
+    }
+    if (RegExp(r'(olive|houmous|chips|apéro|apero|cacahuète|noisette|amande|pistache|crackers|saucisson sec)').hasMatch(n)) {
+      return _categoryIdMatching('apéro');
+    }
+    if (RegExp(r'(eau|jus|soda|bière|vin|coca|boisson|champagne|red bull|seven up|sirop)').hasMatch(n)) {
       return _categoryIdMatching('boisson');
     }
     if (RegExp(r'(surgel|glace|sorbet|frite|petits pois|pizza surgel)').hasMatch(n)) {
@@ -612,14 +682,8 @@ class ShoppingController extends Notifier<ShoppingState> {
     if (RegExp(r'(lessive|éponge|liquide vaisselle|sac poubelle|essuie-tout|sopalin|papier toilette|javel|nettoyant)').hasMatch(n)) {
       return _categoryIdMatching('maison');
     }
-    if (RegExp(r'(noël|noel|sapin|guirlande|réveillon)').hasMatch(n)) {
-      return _categoryIdMatching('noël');
-    }
-    if (RegExp(r'(anniversaire|bougie|ballon|carte d’anniv)').hasMatch(n)) {
-      return _categoryIdMatching('anniversaire');
-    }
-    if (RegExp(r'(cadeau|coffret|parfum|jouet|bon cadeau)').hasMatch(n)) {
-      return _categoryIdMatching('cadeau');
+    if (RegExp(r'(noël|noel|sapin|guirlande|réveillon|anniversaire|bougie|ballon|cadeau|coffret|parfum|jouet|livre|fleur)').hasMatch(n)) {
+      return _categoryIdMatching('fêtes');
     }
     return _categoryIdMatching('épicerie');
   }
@@ -686,25 +750,45 @@ class ShoppingController extends Notifier<ShoppingState> {
         ? store.trim()
         : linkedProduct?.defaultStore;
     final resolvedPhoto = linkedProduct?.photoUrl;
+    final resolvedEmoji = linkedProduct?.iconEmoji;
 
     final items = [...state.snapshot.items];
-    final existingIdx = items.indexWhere(
-      (i) =>
-          i.listId == targetListId &&
-          !i.isChecked &&
-          i.name.toLowerCase() == trimmed.toLowerCase() &&
-          i.unit == unit,
-    );
+    final incomingKey = AppUnits.normalizeIngredientKey(trimmed);
+    int existingIdx = -1;
+    ({double quantity, String unit})? mergedQty;
+    for (var idx = 0; idx < items.length; idx++) {
+      final candidate = items[idx];
+      if (candidate.listId != targetListId || candidate.isChecked) continue;
+      final sameProduct = linkedProduct != null &&
+          candidate.productId != null &&
+          candidate.productId == linkedProduct.id;
+      final sameName =
+          AppUnits.normalizeIngredientKey(candidate.name) == incomingKey;
+      if (!sameProduct && !sameName) continue;
+      final merged = AppUnits.tryMergeQuantities(
+        candidate.quantity,
+        candidate.unit,
+        quantity,
+        unit,
+      );
+      if (merged != null) {
+        existingIdx = idx;
+        mergedQty = merged;
+        break;
+      }
+    }
 
     ShoppingListItem savedItem;
-    if (existingIdx >= 0) {
+    if (existingIdx >= 0 && mergedQty != null) {
       final current = items[existingIdx];
       savedItem = current.copyWith(
-        quantity: current.quantity + quantity,
+        quantity: mergedQty.quantity,
+        unit: mergedQty.unit,
         brand: resolvedBrand ?? current.brand,
         unitPrice: resolvedPrice ?? current.unitPrice,
         store: resolvedStore ?? current.store,
         photoUrl: resolvedPhoto ?? current.photoUrl,
+        iconEmoji: resolvedEmoji ?? current.iconEmoji,
         note: (note != null && note.trim().isNotEmpty) ? note.trim() : current.note,
       );
       items[existingIdx] = savedItem;
@@ -721,6 +805,7 @@ class ShoppingController extends Notifier<ShoppingState> {
         unitPrice: resolvedPrice,
         store: resolvedStore,
         photoUrl: resolvedPhoto,
+        iconEmoji: resolvedEmoji,
         note: (note != null && note.trim().isNotEmpty) ? note.trim() : null,
         addedByUserId: actorId,
         approvalStatus: requiresApproval
@@ -1039,6 +1124,7 @@ class ShoppingController extends Notifier<ShoppingState> {
               unitPrice: s.unitPrice,
               store: s.store,
               photoUrl: s.photoUrl,
+              iconEmoji: s.iconEmoji,
               note: s.note,
               addedByUserId: state.snapshot.currentUserId,
               createdAt: now,
@@ -1370,10 +1456,54 @@ class ShoppingController extends Notifier<ShoppingState> {
   }
 
   void removeItem(String itemId) {
+    final target = state.snapshot.items.where((i) => i.id == itemId).firstOrNull;
+    if (target == null) return;
+    _deletedItemsHistory.add(target);
+    if (_deletedItemsHistory.length > 15) {
+      _deletedItemsHistory.removeAt(0);
+    }
     final items = state.snapshot.items.where((i) => i.id != itemId).toList();
     unawaited(AppHaptics.medium());
-    _commit(state.snapshot.copyWith(items: items));
+    _commit(
+      state.snapshot.copyWith(items: items),
+      syncEvent: '« ${target.name} » retiré',
+    );
+    state = state.copyWith(
+      undoDeleteCount: _deletedItemsHistory.length,
+      lastDeletedItemName: target.name,
+    );
     if (_cloud != null) unawaited(_cloud!.deleteItem(itemId));
+  }
+
+  /// Restaure le dernier article supprimé d'une liste (local + Supabase).
+  void undoLastRemoveItem() {
+    while (_deletedItemsHistory.isNotEmpty) {
+      final restored = _deletedItemsHistory.removeLast();
+      final listExists = state.snapshot.lists.any((l) => l.id == restored.listId);
+      if (!listExists) continue;
+      final alreadyExists = state.snapshot.items.any((i) => i.id == restored.id);
+      final nextItems = alreadyExists
+          ? state.snapshot.items
+          : [...state.snapshot.items, restored];
+      unawaited(AppHaptics.success());
+      _commit(
+        state.snapshot.copyWith(items: nextItems),
+        syncEvent: '« ${restored.name} » restauré',
+      );
+      state = state.copyWith(
+        undoDeleteCount: _deletedItemsHistory.length,
+        lastDeletedItemName: _deletedItemsHistory.isNotEmpty
+            ? _deletedItemsHistory.last.name
+            : null,
+        clearLastDeletedName: _deletedItemsHistory.isEmpty,
+      );
+      if (_cloud != null) unawaited(_cloud!.upsertItem(restored));
+      return;
+    }
+    state = state.copyWith(
+      undoDeleteCount: 0,
+      clearLastDeletedName: true,
+    );
   }
 
   void toggleFavoriteProduct(String productId) {
@@ -1399,6 +1529,7 @@ class ShoppingController extends Notifier<ShoppingState> {
     double? defaultPrice,
     String? defaultStore,
     String? photoUrl,
+    String? iconEmoji,
     bool isFavorite = false,
   }) {
     final trimmed = name.trim();
@@ -1411,6 +1542,9 @@ class ShoppingController extends Notifier<ShoppingState> {
         : null;
     final cleanPhoto = (photoUrl != null && photoUrl.isNotEmpty)
         ? photoUrl
+        : null;
+    final cleanEmoji = (iconEmoji != null && iconEmoji.trim().isNotEmpty)
+        ? iconEmoji.trim()
         : null;
 
     // Évite les doublons (insensible à la casse)
@@ -1430,6 +1564,8 @@ class ShoppingController extends Notifier<ShoppingState> {
         clearStore: cleanStore == null,
         photoUrl: cleanPhoto,
         clearPhoto: cleanPhoto == null,
+        iconEmoji: cleanEmoji,
+        clearIconEmoji: cleanEmoji == null,
         isFavorite: isFavorite,
       );
       final products = state.snapshot.products
@@ -1455,6 +1591,7 @@ class ShoppingController extends Notifier<ShoppingState> {
       defaultPrice: defaultPrice,
       defaultStore: cleanStore,
       photoUrl: cleanPhoto,
+      iconEmoji: cleanEmoji,
       isFavorite: isFavorite,
       purchaseCount: 0,
     );
@@ -1476,6 +1613,8 @@ class ShoppingController extends Notifier<ShoppingState> {
     double? defaultPrice,
     String? defaultStore,
     String? photoUrl,
+    String? iconEmoji,
+    bool updateIconEmoji = false,
     required bool isFavorite,
   }) {
     final trimmed = name.trim();
@@ -1488,6 +1627,9 @@ class ShoppingController extends Notifier<ShoppingState> {
         : null;
     final cleanPhoto = (photoUrl != null && photoUrl.isNotEmpty)
         ? photoUrl
+        : null;
+    final cleanEmoji = (iconEmoji != null && iconEmoji.trim().isNotEmpty)
+        ? iconEmoji.trim()
         : null;
     final targetBefore =
         state.snapshot.products.where((p) => p.id == productId).firstOrNull;
@@ -1507,12 +1649,14 @@ class ShoppingController extends Notifier<ShoppingState> {
         clearStore: cleanStore == null,
         photoUrl: cleanPhoto,
         clearPhoto: cleanPhoto == null,
+        iconEmoji: updateIconEmoji ? cleanEmoji : p.iconEmoji,
+        clearIconEmoji: updateIconEmoji && cleanEmoji == null,
         isFavorite: isFavorite,
       );
       return updated!;
     }).toList();
 
-    // Propage immédiatement les modifications (magasin, marque, prix, photo, nom, rayon
+    // Propage immédiatement les modifications (magasin, marque, prix, photo, emoji, nom, rayon
     // hors listes Événement) aux articles non cochés déjà présents dans les listes actives.
     final activeListById = {
       for (final l in state.activeLists) l.id: l,
@@ -1535,6 +1679,8 @@ class ShoppingController extends Notifier<ShoppingState> {
         clearStore: cleanStore == null,
         photoUrl: cleanPhoto,
         clearPhoto: cleanPhoto == null,
+        iconEmoji: updateIconEmoji ? cleanEmoji : it.iconEmoji,
+        clearIconEmoji: updateIconEmoji && cleanEmoji == null,
       );
       changedItems.add(synced);
       return synced;
@@ -1705,6 +1851,11 @@ class ShoppingController extends Notifier<ShoppingState> {
             categoryId: p.defaultCategoryId,
             quantity: p.defaultQuantity,
             unit: p.defaultUnit,
+            brand: p.brand,
+            unitPrice: p.defaultPrice,
+            store: p.defaultStore,
+            photoUrl: p.photoUrl,
+            iconEmoji: p.iconEmoji,
             addedByUserId: state.snapshot.currentUserId,
             createdAt: now,
           ),
@@ -2064,6 +2215,885 @@ class ShoppingController extends Notifier<ShoppingState> {
 
   void clearSyncEvent() {
     state = state.copyWith(clearSyncEvent: true);
+  }
+
+  // ---- Demandes IA (human-in-the-loop) ----
+
+  /// Soumet une nouvelle demande IA (recette/repas, texte en vrac ou scan ticket/photo).
+  /// Génère automatiquement le prompt complet et notifie l'administrateur.
+  Future<String?> submitAiRequest({
+    required AiRequestType type,
+    required String inputText,
+    String? listId,
+    String? photoUrl,
+    bool createNewList = false,
+    String? mealProfileContext,
+  }) async {
+    final cleanText = inputText.trim();
+    final hasPhoto = photoUrl != null && photoUrl.trim().isNotEmpty;
+    if (cleanText.isEmpty && !hasPhoto) {
+      return 'Ajoutez un texte ou une photo avant d’envoyer votre demande.';
+    }
+
+    final aisleNames = state.sortedCategories
+        .where((c) => c.kind == CategoryKind.aisle)
+        .map((c) => c.name)
+        .toList();
+    final effectiveListId = createNewList ? null : listId;
+    final targetList = effectiveListId == null
+        ? null
+        : state.snapshot.lists.where((l) => l.id == effectiveListId).firstOrNull;
+
+    final prompt = AiPromptBuilder.buildCompletePrompt(
+      type: type,
+      inputText: cleanText,
+      aisleNames: aisleNames,
+      knownStores: state.knownStores,
+      targetListName: targetList?.name,
+      requesterName: state.currentUser.displayName,
+      hasPhoto: hasPhoto,
+      createNewList: createNewList,
+      mealProfileContext: mealProfileContext,
+    );
+
+    final req = AiRequest(
+      id: _newId('aireq'),
+      householdId: state.snapshot.household.id,
+      listId: effectiveListId,
+      requesterUserId: state.snapshot.currentUserId,
+      requesterName: state.currentUser.displayName,
+      requestType: type,
+      inputText: cleanText,
+      photoUrl: hasPhoto ? photoUrl : null,
+      aiPrompt: prompt,
+      status: AiRequestStatus.pending,
+      createdAt: DateTime.now(),
+    );
+
+    final cloud = _cloud;
+    if (cloud != null) {
+      try {
+        await cloud.insertAiRequest(req);
+        unawaited(AppHaptics.success());
+        _commit(
+          state.snapshot.copyWith(
+            aiRequests: [req, ...state.snapshot.aiRequests],
+          ),
+          syncEvent: 'Demande IA envoyée — En attente de traitement',
+        );
+        await refreshFromCloud();
+        return null;
+      } catch (e) {
+        return e.toString().replaceFirst('Exception: ', '');
+      }
+    }
+
+    // Mode local / démo
+    final notif = _buildNotification(
+      type: 'ai_request_created',
+      title: 'Nouvelle demande IA : ${type.label}',
+      body: '${req.requesterName}${cleanText.isNotEmpty ? ' — $cleanText' : ''}',
+      listId: listId,
+    );
+    unawaited(AppHaptics.success());
+    _commit(
+      state.snapshot.copyWith(
+        aiRequests: [req, ...state.snapshot.aiRequests],
+        notifications: [notif, ...state.snapshot.notifications],
+      ),
+      syncEvent: 'Demande IA envoyée — En attente de traitement',
+    );
+    return null;
+  }
+
+  Future<void> deleteAiRequest(String requestId) async {
+    final remaining =
+        state.snapshot.aiRequests.where((r) => r.id != requestId).toList();
+    unawaited(AppHaptics.medium());
+    _commit(
+      state.snapshot.copyWith(aiRequests: remaining),
+      syncEvent: 'Demande IA supprimée',
+    );
+    final cloud = _cloud;
+    if (cloud != null) {
+      try {
+        await cloud.deleteAiRequest(requestId);
+      } catch (_) {}
+    }
+  }
+
+  /// Admin uniquement : parse et applique le JSON renvoyé par le chatbot pour l'utilisateur.
+  Future<({int applied, String? listName, String? error})> applyAiRequestResult({
+    required String requestId,
+    required String rawJson,
+    String? adminNote,
+    bool? createListFromReceipt,
+    String? customListName,
+  }) async {
+    final parsed = AiPromptBuilder.parseResultJson(rawJson);
+    if (parsed.error != null || parsed.json == null) {
+      return (applied: 0, listName: null, error: parsed.error ?? 'JSON invalide.');
+    }
+
+    final req = state.snapshot.aiRequests
+        .where((r) => r.id == requestId)
+        .firstOrNull;
+    dynamic effectiveJson = parsed.json;
+    String? createdListName;
+
+    if (req?.requestType == AiRequestType.receiptScan &&
+        effectiveJson is Map<String, dynamic>) {
+      final adjusted = Map<String, dynamic>.from(effectiveJson);
+      if (createListFromReceipt == true) {
+        final cleanName = (customListName ?? '').trim();
+        final detected = AiRequest.detectStoreNameFromJson(adjusted);
+        createdListName = cleanName.isNotEmpty
+            ? cleanName
+            : (detected != null && detected.isNotEmpty ? detected : 'Ticket IA');
+        adjusted['add_to_list'] = true;
+        adjusted['create_new_list'] = true;
+        adjusted['list_name'] = createdListName;
+        if (adjusted['items'] is List) {
+          adjusted['items'] = (adjusted['items'] as List).map((item) {
+            if (item is Map) {
+              final copy = Map<String, dynamic>.from(item);
+              copy.remove('add_to_list');
+              return copy;
+            }
+            return item;
+          }).toList();
+        }
+      } else if (createListFromReceipt == false) {
+        adjusted['add_to_list'] = false;
+        adjusted['create_new_list'] = false;
+      }
+      effectiveJson = adjusted;
+    }
+
+    final cloud = _cloud;
+    if (cloud != null) {
+      try {
+        final applied = await cloud.applyAiRequestResult(
+          requestId: requestId,
+          resultJson: effectiveJson,
+          adminNote: adminNote,
+        );
+        unawaited(AppHaptics.success());
+        await refreshFromCloud();
+        state = state.copyWith(
+          lastSyncEvent: createdListName != null
+              ? '$applied article${applied > 1 ? 's' : ''} appliqué${applied > 1 ? 's' : ''} + liste « $createdListName » !'
+              : '$applied article${applied > 1 ? 's' : ''} appliqué${applied > 1 ? 's' : ''} !',
+        );
+        return (applied: applied, listName: createdListName, error: null);
+      } catch (e) {
+        return (
+          applied: 0,
+          listName: null,
+          error: e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    }
+
+    // Fallback mode local
+    if (req == null) {
+      return (applied: 0, listName: null, error: 'Demande introuvable.');
+    }
+    final map = effectiveJson as Map<String, dynamic>;
+    final rawItems = (map['items'] as List).whereType<Map>();
+    final rawRecipesList = <Map<String, dynamic>>[
+      if (map['recipes'] is List)
+        ...(map['recipes'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e)),
+      if (map['recipes'] is! List && map['recipe'] is Map)
+        Map<String, dynamic>.from(map['recipe'] as Map),
+    ];
+    final firstRecipeTitle = rawRecipesList.isNotEmpty
+        ? (rawRecipesList.first['title'] ?? '').toString().trim()
+        : '';
+    final addGlobal = map['add_to_list'] is bool
+        ? map['add_to_list'] as bool
+        : req.requestType != AiRequestType.receiptScan;
+    final createNewList = map['create_new_list'] is bool
+        ? map['create_new_list'] as bool
+        : (req.requestType == AiRequestType.mealPlan && req.listId == null);
+
+    final lists = [...state.snapshot.lists];
+    String? targetListId = req.listId;
+    if (addGlobal && (createNewList || targetListId == null)) {
+      final rawListName = (map['list_name'] ?? '').toString().trim();
+      final listName = rawListName.isNotEmpty
+          ? rawListName
+          : (rawRecipesList.length > 1
+              ? 'Menu ${rawRecipesList.length} repas'
+              : (firstRecipeTitle.isNotEmpty
+                  ? firstRecipeTitle
+                  : (req.requestType == AiRequestType.mealPlan
+                      ? 'Recette IA'
+                      : 'Courses IA')));
+      targetListId = _newId('list');
+      lists.insert(
+        0,
+        ShoppingList(
+          id: targetListId,
+          householdId: req.householdId,
+          ownerId: req.requesterUserId,
+          visibility: ShoppingListVisibility.household,
+          name: listName,
+          status: ShoppingListStatus.active,
+          createdAt: DateTime.now(),
+        ),
+      );
+    }
+
+    final products = [...state.snapshot.products];
+    final items = [...state.snapshot.items];
+    final recipeIngredients = <RecipeIngredient>[];
+    var applied = 0;
+
+    for (final raw in rawItems) {
+      final name = (raw['name'] ?? '').toString().trim();
+      if (name.isEmpty) continue;
+      final qty = double.tryParse(
+            (raw['quantity'] ?? '1').toString().replaceAll(',', '.'),
+          ) ??
+          1;
+      final unit = (raw['unit'] ?? 'pièce').toString().trim();
+      final catName = (raw['category'] ?? '').toString().trim();
+      final store = (raw['store'] ?? '').toString().trim();
+      final brand = (raw['brand'] ?? '').toString().trim();
+      final icon = (raw['icon'] ?? raw['icon_emoji'] ?? '').toString().trim();
+      final note = (raw['note'] ?? '').toString().trim();
+      final price = AppUnits.parsePrice((raw['price'] ?? '').toString());
+      final catId = catName.isNotEmpty
+          ? categoryIdForKeyword(catName)
+          : inferCategoryId(name);
+
+      // Cas dédié : enrichissement d'icônes emoji (remplace sur products ET listes actives)
+      if (req.requestType == AiRequestType.enrichIcons) {
+        if (icon.isNotEmpty) {
+          final key = AppUnits.normalizeIngredientKey(name);
+          for (var i = 0; i < products.length; i++) {
+            if (AppUnits.normalizeIngredientKey(products[i].name) == key) {
+              products[i] = products[i].copyWith(iconEmoji: icon);
+            }
+          }
+          for (var i = 0; i < items.length; i++) {
+            if (!items[i].isChecked &&
+                AppUnits.normalizeIngredientKey(items[i].name) == key) {
+              items[i] = items[i].copyWith(iconEmoji: icon);
+            }
+          }
+          applied++;
+        }
+        continue;
+      }
+
+      // Déduplication stricte : si déjà présent dans le catalogue, on ne le recrée pas.
+      final pIdx = products
+          .indexWhere((p) => p.name.toLowerCase() == name.toLowerCase());
+      String productId;
+      if (pIdx >= 0) {
+        final cur = products[pIdx];
+        productId = cur.id;
+        if (req.requestType == AiRequestType.receiptScan) {
+          products[pIdx] = cur.copyWith(
+            brand: brand.isNotEmpty ? brand : cur.brand,
+            defaultPrice: price ?? cur.defaultPrice,
+            defaultStore: store.isNotEmpty ? store : cur.defaultStore,
+            iconEmoji: (cur.iconEmoji == null || cur.iconEmoji!.isEmpty) && icon.isNotEmpty
+                ? icon
+                : cur.iconEmoji,
+          );
+        } else if ((cur.iconEmoji == null || cur.iconEmoji!.isEmpty) &&
+            icon.isNotEmpty) {
+          products[pIdx] = cur.copyWith(iconEmoji: icon);
+        }
+      } else {
+        productId = _newId('prod');
+        products.add(Product(
+          id: productId,
+          householdId: req.householdId,
+          name: name,
+          defaultCategoryId: catId,
+          defaultUnit: unit.isEmpty ? 'pièce' : unit,
+          defaultQuantity: qty,
+          brand: brand.isEmpty ? null : brand,
+          defaultPrice: price,
+          defaultStore: store.isEmpty ? null : store,
+          iconEmoji: icon.isEmpty ? null : icon,
+        ));
+      }
+
+      recipeIngredients.add(RecipeIngredient(
+        name: name,
+        quantity: qty,
+        unit: unit.isEmpty ? 'pièce' : unit,
+        category: catName.isEmpty ? null : catName,
+        store: store.isEmpty ? null : store,
+        icon: icon.isEmpty ? null : icon,
+        note: note.isEmpty ? null : note,
+      ));
+
+      final shouldAdd = raw['add_to_list'] is bool
+          ? raw['add_to_list'] as bool
+          : addGlobal;
+      if (shouldAdd && targetListId != null) {
+        final ingKey = AppUnits.normalizeIngredientKey(name);
+        int existingIdx = -1;
+        ({double quantity, String unit})? mergedQty;
+        for (var idx = 0; idx < items.length; idx++) {
+          final c = items[idx];
+          if (c.listId != targetListId || c.isChecked) continue;
+          final sameProd = c.productId != null && c.productId == productId;
+          final sameName = AppUnits.normalizeIngredientKey(c.name) == ingKey;
+          if (!sameProd && !sameName) continue;
+          final merged = AppUnits.tryMergeQuantities(c.quantity, c.unit, qty, unit);
+          if (merged != null) {
+            existingIdx = idx;
+            mergedQty = merged;
+            break;
+          }
+        }
+        if (existingIdx >= 0 && mergedQty != null) {
+          final cur = items[existingIdx];
+          items[existingIdx] = cur.copyWith(
+            quantity: req.requestType == AiRequestType.receiptScan
+                ? cur.quantity
+                : mergedQty.quantity,
+            unit: req.requestType == AiRequestType.receiptScan
+                ? cur.unit
+                : mergedQty.unit,
+            productId: cur.productId ?? productId,
+            brand: cur.brand ?? (brand.isEmpty ? null : brand),
+            unitPrice: cur.unitPrice ?? price,
+            store: cur.store ?? (store.isEmpty ? null : store),
+            iconEmoji: (cur.iconEmoji == null || cur.iconEmoji!.isEmpty) && icon.isNotEmpty
+                ? icon
+                : cur.iconEmoji,
+            note: cur.note ?? (note.isEmpty ? null : note),
+          );
+        } else {
+          items.add(ShoppingListItem(
+            id: _newId('item'),
+            listId: targetListId,
+            productId: productId,
+            name: name,
+            categoryId: catId,
+            quantity: qty,
+            unit: AppUnits.normalizeUnit(unit.isEmpty ? 'pièce' : unit),
+            brand: brand.isEmpty ? null : brand,
+            unitPrice: price,
+            store: store.isEmpty ? null : store,
+            iconEmoji: icon.isEmpty ? null : icon,
+            note: note.isEmpty ? null : note,
+            addedByUserId: req.requesterUserId,
+            createdAt: DateTime.now(),
+          ));
+        }
+      }
+      applied++;
+    }
+
+    final recipes = [...state.snapshot.recipes];
+    for (final rawRec in rawRecipesList.reversed) {
+      final title = (rawRec['title'] ?? '').toString().trim();
+      if (title.isEmpty) continue;
+      final ownIngredients = rawRec['ingredients'] is List &&
+              (rawRec['ingredients'] as List).isNotEmpty
+          ? rawRec['ingredients']
+          : (rawRecipesList.length == 1
+              ? recipeIngredients.map((i) => i.toJson()).toList()
+              : const <Map<String, dynamic>>[]);
+      recipes.insert(
+        0,
+        Recipe.fromJson({
+          ...rawRec,
+          'id': _newId('recipe'),
+          'household_id': req.householdId,
+          'created_by_user_id': req.requesterUserId,
+          'source_request_id': req.id,
+          'linked_list_id': targetListId,
+          'photo_url': rawRecipesList.length == 1 ? req.photoUrl : null,
+          'ingredients': ownIngredients,
+          'is_favorite': false,
+          'is_done': false,
+          'created_at': DateTime.now().toIso8601String(),
+        }),
+      );
+    }
+
+    final updatedReqs = state.snapshot.aiRequests
+        .map((r) => r.id == requestId
+            ? r.copyWith(
+                status: AiRequestStatus.completed,
+                resultJson: effectiveJson,
+                adminNote: adminNote?.trim().isEmpty == true ? null : adminNote?.trim(),
+                appliedCount: applied,
+                completedAt: DateTime.now(),
+              )
+            : r)
+        .toList();
+    final notif = _buildNotification(
+      type: 'ai_request_completed',
+      title: rawRecipesList.length > 1
+          ? 'Vos ${rawRecipesList.length} recettes sont prêtes !'
+          : (firstRecipeTitle.isNotEmpty
+              ? 'Votre recette est prête !'
+              : 'Votre demande IA est prête !'),
+      body: '$applied article${applied > 1 ? 's' : ''} traité${applied > 1 ? 's' : ''}',
+      listId: targetListId,
+    );
+    unawaited(AppHaptics.success());
+    _commit(
+      state.snapshot.copyWith(
+        lists: lists,
+        products: products,
+        items: items,
+        recipes: recipes,
+        aiRequests: updatedReqs,
+        notifications: [notif, ...state.snapshot.notifications],
+      ),
+      syncEvent: createdListName != null
+          ? '$applied article${applied > 1 ? 's' : ''} appliqué${applied > 1 ? 's' : ''} + liste « $createdListName » !'
+          : '$applied article${applied > 1 ? 's' : ''} appliqué${applied > 1 ? 's' : ''} !',
+    );
+    return (applied: applied, listName: createdListName, error: null);
+  }
+
+  /// Crée une nouvelle liste de courses à partir d'un ou plusieurs tickets scannés,
+  /// avec déduplication stricte du catalogue et fusion intelligente des articles.
+  String? createShoppingListFromReceiptScans(
+    List<AiRequest> scans, {
+    String? customName,
+  }) {
+    if (scans.isEmpty) return null;
+    final listId = _newId('list');
+    final now = DateTime.now();
+    final listName = (customName != null && customName.trim().isNotEmpty)
+        ? customName.trim()
+        : AiRequest.suggestReceiptListName(scans);
+    final newList = ShoppingList(
+      id: listId,
+      householdId: state.snapshot.household.id,
+      ownerId: state.snapshot.currentUserId,
+      visibility: ShoppingListVisibility.household,
+      name: listName,
+      status: ShoppingListStatus.active,
+      createdAt: now,
+    );
+
+    final products = [...state.snapshot.products];
+    final createdProducts = <Product>[];
+    final newItems = <ShoppingListItem>[];
+    var mergedCount = 0;
+
+    for (final scan in scans) {
+      final fallbackStore = scan.detectedStoreName;
+      for (final raw in scan.resultItems) {
+        final name = (raw['name'] ?? '').toString().trim();
+        if (name.isEmpty) continue;
+        final ingKey = AppUnits.normalizeIngredientKey(name);
+        final catName = (raw['category'] ?? '').toString().trim();
+        final catId = catName.isNotEmpty
+            ? categoryIdForKeyword(catName)
+            : inferCategoryId(name);
+        final rawUnit = (raw['unit'] ?? 'pièce').toString().trim();
+        final normalizedRawUnit =
+            AppUnits.normalizeUnit(rawUnit.isEmpty ? 'pièce' : rawUnit);
+        final rawQty = double.tryParse(
+              (raw['quantity'] ?? '1').toString().replaceAll(',', '.'),
+            ) ??
+            1;
+        final store = (raw['store'] ?? '').toString().trim();
+        final effectiveStore = store.isNotEmpty ? store : fallbackStore;
+        final brand = (raw['brand'] ?? '').toString().trim();
+        final icon = (raw['icon'] ?? raw['icon_emoji'] ?? '').toString().trim();
+        final note = (raw['note'] ?? '').toString().trim();
+        final price =
+            AppUnits.parsePrice((raw['price'] ?? raw['unit_price'] ?? '').toString());
+
+        var existing = products
+            .where((p) => AppUnits.normalizeIngredientKey(p.name) == ingKey)
+            .firstOrNull;
+        if (existing == null) {
+          existing = Product(
+            id: _newId('prod'),
+            householdId: state.snapshot.household.id,
+            name: name,
+            defaultCategoryId: catId,
+            defaultUnit: normalizedRawUnit,
+            defaultQuantity: rawQty > 0 ? rawQty : 1,
+            brand: brand.isEmpty ? null : brand,
+            defaultPrice: price,
+            defaultStore: effectiveStore,
+            iconEmoji: icon.isEmpty ? null : icon,
+          );
+          products.add(existing);
+          createdProducts.add(existing);
+        }
+
+        // Si le catalogue a été corrigé en pièce/boîte/pack alors que le ticket avait g/cL,
+        // on respecte l'unité corrigée du catalogue (et qty = 1).
+        final isCatalogUnitCount = const ['pièce', 'boîte', 'pack', 'sachet', 'lot']
+            .contains(existing.defaultUnit);
+        final isRawUnitWeight =
+            normalizedRawUnit == 'g' || normalizedRawUnit == 'cL';
+        final effectiveUnit =
+            (isCatalogUnitCount && isRawUnitWeight) ? existing.defaultUnit : normalizedRawUnit;
+        final effectiveQty =
+            (isCatalogUnitCount && isRawUnitWeight) ? 1.0 : (rawQty > 0 ? rawQty : 1.0);
+
+        int existingItemIdx = -1;
+        ({double quantity, String unit})? mergedQty;
+        for (var idx = 0; idx < newItems.length; idx++) {
+          final c = newItems[idx];
+          final sameProd = c.productId != null && c.productId == existing.id;
+          final sameName = AppUnits.normalizeIngredientKey(c.name) == ingKey;
+          if (!sameProd && !sameName) continue;
+          final merged = AppUnits.tryMergeQuantities(
+            c.quantity,
+            c.unit,
+            effectiveQty,
+            effectiveUnit,
+          );
+          if (merged != null) {
+            existingItemIdx = idx;
+            mergedQty = merged;
+            break;
+          }
+        }
+        if (existingItemIdx >= 0 && mergedQty != null) {
+          final cur = newItems[existingItemIdx];
+          newItems[existingItemIdx] = cur.copyWith(
+            quantity: mergedQty.quantity,
+            unit: mergedQty.unit,
+            brand: cur.brand ?? (brand.isEmpty ? existing.brand : brand),
+            unitPrice: cur.unitPrice ?? price ?? existing.defaultPrice,
+            store: cur.store ?? effectiveStore ?? existing.defaultStore,
+            iconEmoji: cur.iconEmoji ?? (icon.isEmpty ? existing.iconEmoji : icon),
+            note: cur.note ?? (note.isEmpty ? null : note),
+          );
+          mergedCount++;
+        } else {
+          newItems.add(ShoppingListItem(
+            id: _newId('item'),
+            listId: listId,
+            productId: existing.id,
+            name: name,
+            categoryId: existing.defaultCategoryId,
+            quantity: effectiveQty,
+            unit: effectiveUnit,
+            brand: brand.isEmpty ? existing.brand : brand,
+            unitPrice: price ?? existing.defaultPrice,
+            store: effectiveStore ?? existing.defaultStore,
+            photoUrl: existing.photoUrl,
+            iconEmoji: icon.isEmpty ? existing.iconEmoji : icon,
+            note: note.isEmpty ? null : note,
+            addedByUserId: state.snapshot.currentUserId,
+            createdAt: now,
+          ));
+        }
+      }
+    }
+
+    if (newItems.isEmpty) return null;
+
+    unawaited(AppHaptics.success());
+    _commit(
+      state.snapshot.copyWith(
+        lists: [newList, ...state.snapshot.lists],
+        products: products,
+        items: [...state.snapshot.items, ...newItems],
+        activeListId: listId,
+      ),
+      syncEvent: mergedCount > 0
+          ? 'Liste « $listName » créée (${newItems.length} art., $mergedCount fusionné${mergedCount > 1 ? 's' : ''})'
+          : 'Liste « $listName » créée (${newItems.length} art.)',
+    );
+    if (_cloud != null) {
+      unawaited(() async {
+        for (final p in createdProducts) {
+          await _cloud!.upsertProduct(p);
+        }
+        await _cloud!.upsertList(newList);
+        for (final it in newItems) {
+          await _cloud!.upsertItem(it);
+        }
+      }());
+    }
+    return listId;
+  }
+
+  /// Crée une nouvelle liste de courses à partir d'une recette enregistrée (sans dupliquer les articles du catalogue).
+  String createShoppingListFromRecipe(Recipe recipe) {
+    return createShoppingListFromRecipes([recipe])!;
+  }
+
+  /// Crée une liste de courses globale à partir d'une ou plusieurs recettes,
+  /// avec déduplication stricte du catalogue et fusion intelligente des ingrédients.
+  String? createShoppingListFromRecipes(
+    List<Recipe> recipes, {
+    String? customName,
+  }) {
+    if (recipes.isEmpty) return null;
+    final listId = _newId('list');
+    final now = DateTime.now();
+    final listName = (customName != null && customName.trim().isNotEmpty)
+        ? customName.trim()
+        : (recipes.length == 1
+            ? recipes.first.title
+            : 'Menu ${recipes.length} repas');
+    final newList = ShoppingList(
+      id: listId,
+      householdId: state.snapshot.household.id,
+      ownerId: state.snapshot.currentUserId,
+      visibility: ShoppingListVisibility.household,
+      name: listName,
+      status: ShoppingListStatus.active,
+      createdAt: now,
+    );
+
+    final products = [...state.snapshot.products];
+    final createdProducts = <Product>[];
+    final newItems = <ShoppingListItem>[];
+    var mergedCount = 0;
+
+    for (final recipe in recipes) {
+      for (final ing in recipe.ingredients) {
+        final name = ing.name.trim();
+        if (name.isEmpty) continue;
+        final ingKey = AppUnits.normalizeIngredientKey(name);
+        final catId = (ing.category != null && ing.category!.isNotEmpty)
+            ? categoryIdForKeyword(ing.category!)
+            : inferCategoryId(name);
+        var existing = products
+            .where((p) => AppUnits.normalizeIngredientKey(p.name) == ingKey)
+            .firstOrNull;
+        if (existing == null) {
+          existing = Product(
+            id: _newId('prod'),
+            householdId: state.snapshot.household.id,
+            name: name,
+            defaultCategoryId: catId,
+            defaultUnit: AppUnits.normalizeUnit(ing.unit),
+            defaultQuantity: ing.quantity,
+            defaultStore: ing.store,
+            iconEmoji: ing.icon,
+          );
+          products.add(existing);
+          createdProducts.add(existing);
+        }
+
+        int existingItemIdx = -1;
+        ({double quantity, String unit})? mergedQty;
+        for (var idx = 0; idx < newItems.length; idx++) {
+          final c = newItems[idx];
+          final sameProd = c.productId != null && c.productId == existing.id;
+          final sameName = AppUnits.normalizeIngredientKey(c.name) == ingKey;
+          if (!sameProd && !sameName) continue;
+          final merged = AppUnits.tryMergeQuantities(
+            c.quantity,
+            c.unit,
+            ing.quantity,
+            ing.unit,
+          );
+          if (merged != null) {
+            existingItemIdx = idx;
+            mergedQty = merged;
+            break;
+          }
+        }
+        if (existingItemIdx >= 0 && mergedQty != null) {
+          final cur = newItems[existingItemIdx];
+          newItems[existingItemIdx] = cur.copyWith(
+            quantity: mergedQty.quantity,
+            unit: mergedQty.unit,
+            store: cur.store ?? ing.store ?? existing.defaultStore,
+            iconEmoji: cur.iconEmoji ?? ing.icon ?? existing.iconEmoji,
+            note: cur.note ?? ing.note,
+          );
+          mergedCount++;
+        } else {
+          newItems.add(ShoppingListItem(
+            id: _newId('item'),
+            listId: listId,
+            productId: existing.id,
+            name: name,
+            categoryId: existing.defaultCategoryId,
+            quantity: ing.quantity,
+            unit: AppUnits.normalizeUnit(ing.unit),
+            brand: existing.brand,
+            unitPrice: existing.defaultPrice,
+            store: ing.store ?? existing.defaultStore,
+            photoUrl: existing.photoUrl,
+            iconEmoji: ing.icon ?? existing.iconEmoji,
+            note: ing.note,
+            addedByUserId: state.snapshot.currentUserId,
+            createdAt: now,
+          ));
+        }
+      }
+    }
+
+    unawaited(AppHaptics.success());
+    _commit(
+      state.snapshot.copyWith(
+        lists: [newList, ...state.snapshot.lists],
+        products: products,
+        items: [...state.snapshot.items, ...newItems],
+        activeListId: listId,
+      ),
+      syncEvent: mergedCount > 0
+          ? 'Liste « $listName » créée (${newItems.length} ingr., $mergedCount fusionné${mergedCount > 1 ? 's' : ''})'
+          : 'Liste « $listName » créée (${newItems.length} ingr.)',
+    );
+    if (_cloud != null) {
+      unawaited(() async {
+        for (final p in createdProducts) {
+          await _cloud!.upsertProduct(p);
+        }
+        await _cloud!.upsertList(newList);
+        for (final it in newItems) {
+          await _cloud!.upsertItem(it);
+        }
+      }());
+    }
+    return listId;
+  }
+
+  void toggleRecipeFavorite(String recipeId) {
+    Recipe? updated;
+    final recipes = state.snapshot.recipes.map((r) {
+      if (r.id != recipeId) return r;
+      updated = r.copyWith(isFavorite: !r.isFavorite);
+      return updated!;
+    }).toList();
+    if (updated == null) return;
+    unawaited(AppHaptics.light());
+    _commit(
+      state.snapshot.copyWith(recipes: recipes),
+      syncEvent: updated!.isFavorite
+          ? '« ${updated!.title} » ajoutée aux favoris ⭐'
+          : 'Retirée des favoris',
+    );
+    if (_cloud != null) {
+      unawaited(_cloud!.updateRecipeFlags(
+        recipeId: recipeId,
+        isFavorite: updated!.isFavorite,
+        isDone: updated!.isDone,
+        doneAt: updated!.doneAt,
+      ));
+    }
+  }
+
+  void toggleRecipeDone(String recipeId) {
+    Recipe? updated;
+    final recipes = state.snapshot.recipes.map((r) {
+      if (r.id != recipeId) return r;
+      final nextDone = !r.isDone;
+      updated = r.copyWith(
+        isDone: nextDone,
+        doneAt: nextDone ? DateTime.now() : null,
+        clearDoneAt: !nextDone,
+      );
+      return updated!;
+    }).toList();
+    if (updated == null) return;
+    unawaited(AppHaptics.medium());
+    _commit(
+      state.snapshot.copyWith(recipes: recipes),
+      syncEvent: updated!.isDone
+          ? '« ${updated!.title} » archivée dans Réalisées ✓'
+          : '« ${updated!.title} » remise dans À faire',
+    );
+    if (_cloud != null) {
+      unawaited(_cloud!.updateRecipeFlags(
+        recipeId: recipeId,
+        isFavorite: updated!.isFavorite,
+        isDone: updated!.isDone,
+        doneAt: updated!.doneAt,
+      ));
+    }
+  }
+
+  void updateRecipePhoto(String recipeId, String? photoUrl) {
+    final clean = (photoUrl != null && photoUrl.trim().isNotEmpty)
+        ? photoUrl.trim()
+        : null;
+    final recipes = state.snapshot.recipes
+        .map((r) => r.id == recipeId
+            ? r.copyWith(photoUrl: clean, clearPhotoUrl: clean == null)
+            : r)
+        .toList();
+    unawaited(AppHaptics.light());
+    _commit(
+      state.snapshot.copyWith(recipes: recipes),
+      syncEvent: clean != null ? 'Photo de la recette mise à jour' : 'Photo retirée',
+    );
+    if (_cloud != null) {
+      unawaited(_cloud!.updateRecipePhoto(recipeId: recipeId, photoUrl: clean));
+    }
+  }
+
+  void deleteRecipe(String recipeId) {
+    final remaining =
+        state.snapshot.recipes.where((r) => r.id != recipeId).toList();
+    unawaited(AppHaptics.medium());
+    _commit(
+      state.snapshot.copyWith(recipes: remaining),
+      syncEvent: 'Recette supprimée',
+    );
+    if (_cloud != null) {
+      unawaited(_cloud!.deleteRecipe(recipeId));
+    }
+  }
+
+  Future<String?> rejectAiRequest({
+    required String requestId,
+    String? adminNote,
+  }) async {
+    final cloud = _cloud;
+    if (cloud != null) {
+      try {
+        await cloud.rejectAiRequest(
+          requestId: requestId,
+          adminNote: adminNote,
+        );
+        unawaited(AppHaptics.medium());
+        await refreshFromCloud();
+        state = state.copyWith(lastSyncEvent: 'Demande IA refusée');
+        return null;
+      } catch (e) {
+        return e.toString().replaceFirst('Exception: ', '');
+      }
+    }
+
+    final updatedReqs = state.snapshot.aiRequests
+        .map((r) => r.id == requestId
+            ? r.copyWith(
+                status: AiRequestStatus.rejected,
+                adminNote: adminNote?.trim().isEmpty == true ? null : adminNote?.trim(),
+                completedAt: DateTime.now(),
+              )
+            : r)
+        .toList();
+    final notif = _buildNotification(
+      type: 'ai_request_rejected',
+      title: 'Demande IA refusée',
+      body: adminNote?.trim().isNotEmpty == true
+          ? adminNote!.trim()
+          : 'Merci de reformuler votre demande.',
+    );
+    _commit(
+      state.snapshot.copyWith(
+        aiRequests: updatedReqs,
+        notifications: [notif, ...state.snapshot.notifications],
+      ),
+      syncEvent: 'Demande IA refusée',
+    );
+    return null;
   }
 
   Future<void> resetDemoData() async {

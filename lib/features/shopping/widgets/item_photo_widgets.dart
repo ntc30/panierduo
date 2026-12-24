@@ -131,7 +131,12 @@ Future<void> showItemPhotoViewer(
 }
 
 /// Propose Caméra ou Galerie et retourne une data URL compressée.
-Future<String?> pickItemPhotoWithSheet(BuildContext context) async {
+Future<String?> pickItemPhotoWithSheet(
+  BuildContext context, {
+  double maxWidth = 640,
+  double maxHeight = 640,
+  int imageQuality = 62,
+}) async {
   final source = await showModalBottomSheet<ImageSource>(
     context: context,
     builder: (ctx) => SafeArea(
@@ -157,7 +162,12 @@ Future<String?> pickItemPhotoWithSheet(BuildContext context) async {
     ),
   );
   if (source == null) return null;
-  return ItemPhotoPicker.pickAsDataUrl(source);
+  return ItemPhotoPicker.pickAsDataUrl(
+    source,
+    maxWidth: maxWidth,
+    maxHeight: maxHeight,
+    imageQuality: imageQuality,
+  );
 }
 
 /// Bouton miniature compact pour ajouter/afficher une photo dans un formulaire.
@@ -245,12 +255,6 @@ class ItemPhotoField extends StatelessWidget {
             tooltip: 'Supprimer la photo',
             onPressed: () => onChanged(null),
             icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger, size: 19),
-          )
-        else
-          IconButton.filledTonal(
-            tooltip: 'Ajouter une photo',
-            onPressed: () => _pick(context),
-            icon: const Icon(Icons.photo_camera_outlined, size: 19),
           ),
       ],
     );

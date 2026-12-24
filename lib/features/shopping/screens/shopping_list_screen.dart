@@ -786,8 +786,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
               ),
             ),
 
-            // Barre horizontale scrollable des listes + bouton cadenas (anti-glissement)
-            if (state.activeLists.length > 1)
+            // Barre horizontale scrollable des listes + bouton cadenas (masquée en Mode magasin pour mieux voir les articles)
+            if (!inStore && state.activeLists.length > 1)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
                 child: Row(
@@ -890,6 +890,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
               ),
 
             // CARTE HERO avec anneau de progression, couleur de liste, swipe gauche/droite & avatars
+            // Masquée automatiquement en Mode magasin pour libérer un maximum d'espace pour les articles.
+            if (!inStore)
             Builder(
               builder: (context) {
                 final accent = list?.colorHex != null
@@ -1632,11 +1634,21 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                                     ? ItemPhotoImage(
                                                         photoUrl: item.photoUrl!,
                                                       )
-                                                    : Icon(
-                                                        cat.iconData,
-                                                        color: catColor,
-                                                        size: inStore ? 24 : 22,
-                                                      ),
+                                                    : (item.iconEmoji != null &&
+                                                            item.iconEmoji!.isNotEmpty
+                                                        ? Center(
+                                                            child: Text(
+                                                              item.iconEmoji!,
+                                                              style: TextStyle(
+                                                                fontSize: inStore ? 24 : 21,
+                                                              ),
+                                                            ),
+                                                          )
+                                                        : Icon(
+                                                            cat.iconData,
+                                                            color: catColor,
+                                                            size: inStore ? 24 : 22,
+                                                          )),
                                               ),
                                             ),
                                             const SizedBox(width: 12),
@@ -2046,6 +2058,22 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                         shape: const StadiumBorder(),
                       ),
                     ),
+                    if (state.canUndoDelete) ...[
+                      const SizedBox(width: 2),
+                      Tooltip(
+                        message: state.lastDeletedItemName != null
+                            ? 'Annuler la suppression de « ${state.lastDeletedItemName} »'
+                            : 'Annuler la dernière suppression',
+                        child: IconButton.filledTonal(
+                          onPressed: controller.undoLastRemoveItem,
+                          icon: const Icon(Icons.undo_rounded, size: 19),
+                          style: IconButton.styleFrom(
+                            padding: const EdgeInsets.all(10),
+                            minimumSize: const Size(40, 40),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -2336,6 +2364,7 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
   final _ctrl = TextEditingController();
   String _query = '';
   int _tab = 0; // 0 = Tous, 1 = Favoris, 2 = Plus achetés
+  String? _selectedRayonId;
   Product? _selectedProduct;
   final Set<String> _collapsedCatIds = {};
   double _qty = 1;
@@ -2429,84 +2458,157 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
     }
 
     final q = _query.trim().toLowerCase();
-    final shown = q.isEmpty
+    final baseShown = q.isEmpty
         ? pool
         : state.snapshot.products
             .where((p) => p.name.toLowerCase().contains(q))
             .toList();
+    final aisleCats = state.sortedCategories
+        .where((c) => c.kind == CategoryKind.aisle)
+        .toList();
+    if (_selectedRayonId != null &&
+        !aisleCats.any((c) => c.id == _selectedRayonId)) {
+      _selectedRayonId = null;
+    }
+    final shown = _selectedRayonId == null
+        ? baseShown
+        : baseShown
+            .where((p) => p.defaultCategoryId == _selectedRayonId)
+            .toList();
 
     final exactExists = q.isNotEmpty &&
         state.snapshot.products.any((p) => p.name.toLowerCase() == q);
+    final mq = MediaQuery.of(context);
+    final keyboardOpen = mq.viewInsets.bottom > 80;
+    final availableHeight = math.max(
+      180.0,
+      mq.size.height - mq.viewInsets.bottom - mq.padding.top - 16,
+    );
+    final sheetHeight = math.min(
+      mq.size.height * (keyboardOpen ? 0.9 : 0.74),
+      availableHeight,
+    );
 
     return SafeArea(
       top: false,
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.72,
-        child: Padding(
-          padding: EdgeInsets.only(
-            left: 18,
-            right: 18,
-            top: 14,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 14,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Choisir un article',
-                      style: Theme.of(context).textTheme.titleLarge,
+      bottom: !keyboardOpen,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+        child: SizedBox(
+          height: sheetHeight,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Choisir un article',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _openCreateInCatalog(_ctrl.text.trim()),
+                      icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
+                      label: const Text('Créer'),
+                    ),
+                    IconButton(
+                      tooltip: 'Fermer',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                SizedBox(height: keyboardOpen ? 6 : 8),
+                TextField(
+                  controller: _ctrl,
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: const InputDecoration(
+                    hintText: 'Rechercher dans mes articles…',
+                    prefixIcon: Icon(Icons.search_rounded, size: 20),
+                    isDense: true,
+                  ),
+                ),
+                SizedBox(height: keyboardOpen ? 6 : 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      ChoiceChip(
+                        label: Text(
+                          'Tous (${state.snapshot.products.length})',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        selected: _tab == 0 && _selectedRayonId == null,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() {
+                          _tab = 0;
+                          _selectedRayonId = null;
+                        }),
+                      ),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: Text(
+                          'Favoris (${state.favoriteProducts.length})',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        selected: _tab == 1,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _tab = 1),
+                      ),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: const Text('Top achats', style: TextStyle(fontSize: 12)),
+                        selected: _tab == 2,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _tab = 2),
+                      ),
+                    ],
+                  ),
+                ),
+                if (aisleCats.isNotEmpty && !(keyboardOpen && q.isNotEmpty)) ...[
+                  const SizedBox(height: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: keyboardOpen ? 56 : 84),
+                    child: SingleChildScrollView(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: aisleCats.map((cat) {
+                          final count = baseShown
+                              .where((p) => p.defaultCategoryId == cat.id)
+                              .length;
+                          final selected = _selectedRayonId == cat.id;
+                          final color = AppColors.fromHex(cat.colorHex);
+                          return ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            avatar: Icon(
+                              cat.iconData,
+                              size: 13.5,
+                              color: selected ? cs.onPrimary : color,
+                            ),
+                            label: Text(
+                              count > 0 ? '${cat.name} ($count)' : cat.name,
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            selected: selected,
+                            selectedColor: cs.primary,
+                            labelStyle: TextStyle(
+                              fontSize: 11.5,
+                              color: selected ? cs.onPrimary : cs.onSurface,
+                            ),
+                            onSelected: (_) => setState(() {
+                              _selectedRayonId = selected ? null : cat.id;
+                            }),
+                          );
+                        }).toList(),
+                      ),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () => _openCreateInCatalog(_ctrl.text.trim()),
-                    icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
-                    label: const Text('Créer'),
-                  ),
-                  IconButton(
-                    tooltip: 'Fermer',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
                 ],
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _ctrl,
-                onChanged: (v) => setState(() => _query = v),
-                decoration: const InputDecoration(
-                  hintText: 'Rechercher dans mes articles…',
-                  prefixIcon: Icon(Icons.search_rounded, size: 20),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  ChoiceChip(
-                    label: Text('Tous (${state.snapshot.products.length})', style: const TextStyle(fontSize: 12)),
-                    selected: _tab == 0,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (_) => setState(() => _tab = 0),
-                  ),
-                  const SizedBox(width: 6),
-                  ChoiceChip(
-                    label: Text('Favoris (${state.favoriteProducts.length})', style: const TextStyle(fontSize: 12)),
-                    selected: _tab == 1,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (_) => setState(() => _tab = 1),
-                  ),
-                  const SizedBox(width: 6),
-                  ChoiceChip(
-                    label: const Text('Top achats', style: TextStyle(fontSize: 12)),
-                    selected: _tab == 2,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (_) => setState(() => _tab = 2),
-                  ),
-                ],
-              ),
               if (q.isNotEmpty && !exactExists) ...[
                 const SizedBox(height: 8),
                 SizedBox(
@@ -2527,7 +2629,7 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
                 child: shown.isEmpty
                     ? Center(
                         child: Text(
-                          'Aucun article trouvé.\nAppuyez sur « Créer » pour l’ajouter avec sa catégorie.',
+                          'Aucun article trouvé.\nAppuyez sur « Créer » pour l’ajouter.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
@@ -2626,7 +2728,17 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
                                                                   color: color.withValues(alpha: 0.16),
                                                                   borderRadius: BorderRadius.circular(10),
                                                                 ),
-                                                                child: Icon(cat.iconData, size: 17, color: color),
+                                                                child: p.iconEmoji != null &&
+                                                                        p.iconEmoji!.isNotEmpty
+                                                                    ? Center(
+                                                                        child: Text(
+                                                                          p.iconEmoji!,
+                                                                          style: const TextStyle(
+                                                                            fontSize: 18,
+                                                                          ),
+                                                                        ),
+                                                                      )
+                                                                    : Icon(cat.iconData, size: 17, color: color),
                                                               ),
                                                               const SizedBox(width: 10),
                                                               Expanded(
@@ -2832,6 +2944,7 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
           ),
         ),
       ),
+    ),
     );
   }
 }

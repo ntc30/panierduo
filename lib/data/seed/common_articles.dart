@@ -56,32 +56,42 @@ class CommonArticlesLibrary {
     CommonArticleTemplate(name: 'Filets de poulet', categoryKeyword: 'viande', defaultUnit: 'g'),
     CommonArticleTemplate(name: 'Steaks hachés', categoryKeyword: 'viande', defaultUnit: 'pack'),
     CommonArticleTemplate(name: 'Pavés de saumon', categoryKeyword: 'viande', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Thon en boîte', categoryKeyword: 'viande', defaultUnit: 'boîte'),
     CommonArticleTemplate(name: 'Crevettes', categoryKeyword: 'viande', defaultUnit: 'g'),
 
-    // Épicerie
+    // Épicerie salée
     CommonArticleTemplate(name: 'Pâtes', categoryKeyword: 'épicerie', defaultUnit: 'sachet'),
     CommonArticleTemplate(name: 'Riz basmati', categoryKeyword: 'épicerie', defaultUnit: 'kg'),
     CommonArticleTemplate(name: 'Sauce tomate', categoryKeyword: 'épicerie', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Huile d’olive', categoryKeyword: 'épicerie', defaultUnit: 'L'),
-    CommonArticleTemplate(name: 'Vinaigre balsamique', categoryKeyword: 'épicerie', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Farine', categoryKeyword: 'épicerie', defaultUnit: 'kg'),
-    CommonArticleTemplate(name: 'Sucre', categoryKeyword: 'épicerie', defaultUnit: 'kg'),
-    CommonArticleTemplate(name: 'Sel', categoryKeyword: 'épicerie', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Poivre', categoryKeyword: 'épicerie', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Café', categoryKeyword: 'épicerie', defaultUnit: 'sachet'),
-    CommonArticleTemplate(name: 'Thé', categoryKeyword: 'épicerie', defaultUnit: 'boîte'),
-    CommonArticleTemplate(name: 'Céréales', categoryKeyword: 'épicerie', defaultUnit: 'boîte'),
-    CommonArticleTemplate(name: 'Chocolat noir', categoryKeyword: 'épicerie', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Confiture', categoryKeyword: 'épicerie', defaultUnit: 'pièce'),
     CommonArticleTemplate(name: 'Lentilles', categoryKeyword: 'épicerie', defaultUnit: 'sachet'),
+    CommonArticleTemplate(name: 'Thon en boîte', categoryKeyword: 'épicerie', defaultUnit: 'boîte'),
+
+    // Huiles & Condiments
+    CommonArticleTemplate(name: 'Huile d’olive', categoryKeyword: 'huile', defaultUnit: 'L'),
+    CommonArticleTemplate(name: 'Vinaigre balsamique', categoryKeyword: 'huile', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Farine', categoryKeyword: 'huile', defaultUnit: 'kg'),
+    CommonArticleTemplate(name: 'Sel', categoryKeyword: 'huile', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Poivre', categoryKeyword: 'huile', defaultUnit: 'pièce'),
+
+    // Petit-déj & Sucré
+    CommonArticleTemplate(name: 'Café', categoryKeyword: 'petit-déj', defaultUnit: 'sachet'),
+    CommonArticleTemplate(name: 'Thé', categoryKeyword: 'petit-déj', defaultUnit: 'boîte'),
+    CommonArticleTemplate(name: 'Céréales', categoryKeyword: 'petit-déj', defaultUnit: 'boîte'),
+    CommonArticleTemplate(name: 'Chocolat noir', categoryKeyword: 'petit-déj', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Confiture', categoryKeyword: 'petit-déj', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Sucre', categoryKeyword: 'petit-déj', defaultUnit: 'kg'),
+
+    // Apéro & Snacks
+    CommonArticleTemplate(name: 'Olives', categoryKeyword: 'apéro', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Houmous', categoryKeyword: 'apéro', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Chips', categoryKeyword: 'apéro', defaultUnit: 'sachet'),
+    CommonArticleTemplate(name: 'Biscuits apéro', categoryKeyword: 'apéro', defaultUnit: 'boîte'),
 
     // Boissons
     CommonArticleTemplate(name: 'Eau plate', categoryKeyword: 'boisson', defaultUnit: 'pack'),
     CommonArticleTemplate(name: 'Eau pétillante', categoryKeyword: 'boisson', defaultUnit: 'pack'),
     CommonArticleTemplate(name: 'Jus d’orange', categoryKeyword: 'boisson', defaultUnit: 'L'),
     CommonArticleTemplate(name: 'Jus de pomme', categoryKeyword: 'boisson', defaultUnit: 'L'),
-    CommonArticleTemplate(name: 'Lait d’avoine', categoryKeyword: 'boisson', defaultUnit: 'L'),
+    CommonArticleTemplate(name: 'Lait d’avoine', categoryKeyword: 'frais', defaultUnit: 'L'),
     CommonArticleTemplate(name: 'Bières', categoryKeyword: 'boisson', defaultUnit: 'pack'),
 
     // Surgelés
@@ -106,18 +116,18 @@ class CommonArticlesLibrary {
     CommonArticleTemplate(name: 'Éponges', categoryKeyword: 'maison', defaultUnit: 'lot'),
     CommonArticleTemplate(name: 'Sacs poubelle', categoryKeyword: 'maison', defaultUnit: 'lot'),
 
-    // Cadeaux, Noël & Événements
-    CommonArticleTemplate(name: 'Papier cadeau', categoryKeyword: 'cadeau', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Carte d’anniversaire', categoryKeyword: 'anniversaire', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Bougies d’anniversaire', categoryKeyword: 'anniversaire', defaultUnit: 'pack'),
-    CommonArticleTemplate(name: 'Ballons déco', categoryKeyword: 'anniversaire', defaultUnit: 'lot'),
-    CommonArticleTemplate(name: 'Chocolats de Noël', categoryKeyword: 'noël', defaultUnit: 'boîte'),
-    CommonArticleTemplate(name: 'Décorations de Noël', categoryKeyword: 'noël', defaultUnit: 'lot'),
-    CommonArticleTemplate(name: 'Coffret parfum', categoryKeyword: 'cadeau', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Livre', categoryKeyword: 'cadeau', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Bouquet de fleurs', categoryKeyword: 'cadeau', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Jeu de société', categoryKeyword: 'noël', defaultUnit: 'pièce'),
-    CommonArticleTemplate(name: 'Bon cadeau', categoryKeyword: 'cadeau', defaultUnit: 'pièce'),
+    // Fêtes & Cadeaux
+    CommonArticleTemplate(name: 'Papier cadeau', categoryKeyword: 'fêtes', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Carte d’anniversaire', categoryKeyword: 'fêtes', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Bougies d’anniversaire', categoryKeyword: 'fêtes', defaultUnit: 'pack'),
+    CommonArticleTemplate(name: 'Ballons déco', categoryKeyword: 'fêtes', defaultUnit: 'lot'),
+    CommonArticleTemplate(name: 'Chocolats de Noël', categoryKeyword: 'fêtes', defaultUnit: 'boîte'),
+    CommonArticleTemplate(name: 'Décorations de Noël', categoryKeyword: 'fêtes', defaultUnit: 'lot'),
+    CommonArticleTemplate(name: 'Coffret parfum', categoryKeyword: 'fêtes', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Livre', categoryKeyword: 'fêtes', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Bouquet de fleurs', categoryKeyword: 'fêtes', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Jeu de société', categoryKeyword: 'fêtes', defaultUnit: 'pièce'),
+    CommonArticleTemplate(name: 'Bon cadeau', categoryKeyword: 'fêtes', defaultUnit: 'pièce'),
     CommonArticleTemplate(name: 'Bouteille de champagne', categoryKeyword: 'boisson', defaultUnit: 'pièce'),
   ];
 }

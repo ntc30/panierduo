@@ -13,6 +13,7 @@ class ShoppingListItem {
     this.unitPrice,
     this.store,
     this.photoUrl,
+    this.iconEmoji,
     this.note,
     required this.addedByUserId,
     this.isChecked = false,
@@ -39,6 +40,7 @@ class ShoppingListItem {
   /// Magasin optionnel (hérité de l'article ou modifié pour cette liste).
   final String? store;
   final String? photoUrl;
+  final String? iconEmoji;
   final String? note;
   final String addedByUserId;
   final bool isChecked;
@@ -86,6 +88,8 @@ class ShoppingListItem {
     bool clearStore = false,
     String? photoUrl,
     bool clearPhoto = false,
+    String? iconEmoji,
+    bool clearIconEmoji = false,
     String? note,
     bool clearNote = false,
     String? addedByUserId,
@@ -113,6 +117,7 @@ class ShoppingListItem {
       unitPrice: clearPrice ? null : (unitPrice ?? this.unitPrice),
       store: clearStore ? null : (store ?? this.store),
       photoUrl: clearPhoto ? null : (photoUrl ?? this.photoUrl),
+      iconEmoji: clearIconEmoji ? null : (iconEmoji ?? this.iconEmoji),
       note: clearNote ? null : (note ?? this.note),
       addedByUserId: addedByUserId ?? this.addedByUserId,
       isChecked: isChecked ?? this.isChecked,
@@ -142,6 +147,7 @@ class ShoppingListItem {
         'unit_price': unitPrice,
         'store': store,
         'photo_url': photoUrl,
+        'icon_emoji': iconEmoji,
         'note': note,
         'added_by_user_id': addedByUserId,
         'is_checked': isChecked,
@@ -168,6 +174,7 @@ class ShoppingListItem {
         unitPrice: (json['unit_price'] as num?)?.toDouble(),
         store: json['store'] as String?,
         photoUrl: json['photo_url'] as String?,
+        iconEmoji: json['icon_emoji'] as String?,
         note: json['note'] as String?,
         addedByUserId: json['added_by_user_id'] as String? ?? 'user_camille',
         isChecked: json['is_checked'] as bool? ?? false,

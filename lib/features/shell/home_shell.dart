@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/platform/invite_link_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../agenda/screens/agenda_screen.dart';
+import '../ai/screens/ai_screen.dart';
 import '../catalog/screens/catalog_screen.dart';
 import '../household/screens/household_screen.dart';
 import '../lists/screens/lists_screen.dart';
@@ -213,12 +214,20 @@ class _HomeShellState extends ConsumerState<HomeShell>
       shoppingControllerProvider
           .select((s) => s.snapshot.pendingJoinRequests.length),
     );
+    final isAiAdmin = ref.watch(
+      shoppingControllerProvider.select((s) => s.isAiAdmin),
+    );
+    final pendingAiCount = ref.watch(
+      shoppingControllerProvider.select((s) => s.pendingAiRequestsCount),
+    );
+    final aiBadgeCount = isAiAdmin ? pendingAiCount : 0;
 
     final pages = [
       const ShoppingListScreen(),
       ListsScreen(onListSelected: () => _selectTab(0)),
       AgendaScreen(onOpenList: () => _selectTab(0)),
       const CatalogScreen(),
+      AiScreen(onOpenShoppingList: () => _selectTab(0)),
       const HouseholdScreen(),
     ];
 
@@ -266,6 +275,19 @@ class _HomeShellState extends ConsumerState<HomeShell>
             ),
             NavigationDestination(
               icon: Badge(
+                isLabelVisible: aiBadgeCount > 0,
+                label: Text('$aiBadgeCount', style: const TextStyle(fontSize: 10)),
+                child: const _PremiumAiNavIcon(selected: false),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: aiBadgeCount > 0,
+                label: Text('$aiBadgeCount', style: const TextStyle(fontSize: 10)),
+                child: const _PremiumAiNavIcon(selected: true),
+              ),
+              label: 'IA',
+            ),
+            NavigationDestination(
+              icon: Badge(
                 isLabelVisible: pendingJoinCount > 0,
                 label: Text('$pendingJoinCount', style: const TextStyle(fontSize: 10)),
                 child: const Icon(Icons.person_outline_rounded),
@@ -275,10 +297,48 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 label: Text('$pendingJoinCount', style: const TextStyle(fontSize: 10)),
                 child: const Icon(Icons.person_rounded),
               ),
-              label: 'Mon compte',
+              label: 'Compte',
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PremiumAiNavIcon extends StatelessWidget {
+  const _PremiumAiNavIcon({required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: selected
+              ? const [Color(0xFF7C3AED), Color(0xFFD97706)]
+              : const [Color(0xCC7C3AED), Color(0xCC4F46E5)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(9),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: const Color(0xFF7C3AED).withValues(alpha: 0.35),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
+      ),
+      child: const Icon(
+        Icons.auto_awesome_rounded,
+        size: 16,
+        color: Colors.white,
       ),
     );
   }

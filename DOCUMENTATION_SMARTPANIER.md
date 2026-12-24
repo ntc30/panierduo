@@ -1,6 +1,6 @@
 # SmartPanier — Documentation Technique & Guide de Reprise (IA / Dev)
 
-> **Dernière mise à jour :** 23 décembre 2026 (2e audit complet corrigé : récurrence complète avec type/couleur/magasin/photo, fallback suppression même type, QuickAdd magasin filtré, magasin dans PDF & badge icône catalogue, scroll `VoteSheet`/`NewListSheet`)  
+> **Dernière mise à jour :** 24 décembre 2026 (`IA → Demandes → Mes demandes` regroupées par catégorie, repliables/dépliables avec `Tout replier`/`Tout ouvrir`, et suppression possible sur tous les statuts avec RLS `ai_requests_delete` mis à jour)  
 > **Application :** SmartPanier (liste de courses collaborative temps réel, hors-ligne, freemium)  
 > **Codebase :** Flutter unique (Web PWA · Android APK · iOS PWA) + Supabase (PostgreSQL · Auth · Realtime · Edge Functions)
 
@@ -71,11 +71,17 @@ d:\PROGRAMMATION\Courses\
 │   │   │   ├── app_units.dart         # Pluriels français (pièces, packs…), prix, totaux
 │   │   │   └── feature_flags.dart     # PlanTier.free | pro, PlanEntitlements (prêt RevenueCat/Stripe)
 │   │   ├── platform/                  # Imports conditionnels Web / IO / Stub
+│   │   │   ├── ai_prompt_builder.dart # Génération prompt IA complet + parsing JSON tolérant aux fences markdown
 │   │   │   ├── calendar_export*.dart  # Google Calendar URL + export .ics Apple Calendar
+│   │   │   ├── clipboard_helper*.dart # Copie presse-papiers compatible HTTP LAN (`execCommand` fallback)
 │   │   │   ├── haptics*.dart          # Retour haptique multi-plateforme
+│   │   │   ├── http_text*.dart        # Requête HTTP GET légère multi-plateforme (Web fetch / IO)
+│   │   │   ├── image_export_helper*.dart # Copie PNG (ClipboardItem) & téléchargement photo pour demandes IA Admin
 │   │   │   ├── pdf_export_service.dart# Génération PDF A4 Modèle 03 (Cartes Couleur par Rayon)
 │   │   │   ├── pwa_install*.dart      # Détection Android/iOS/standalone + beforeinstallprompt
+│   │   │   ├── recipe_image_resolver.dart # Résolution auto de vraies photos de plats (TheMealDB / Wikipédia + cache)
 │   │   │   ├── system_notifications*.dart # Alertes système Web Notification API
+│   │   │   ├── voice_dictation*.dart  # Dictée vocale Web Speech API fr-FR (+ guidage micro clavier mobile)
 │   │   │   └── wakelock_service.dart  # Écran allumé en mode En magasin
 │   │   └── theme/
 │   │       ├── app_colors.dart        # 6 AppThemePalette + 6 AppBackgroundStyle + 12 listPalette + hex helpers
@@ -83,12 +89,15 @@ d:\PROGRAMMATION\Courses\
 │   │       └── themed_background.dart # ThemedBackground & BackgroundPreviewTile (CustomPainter)
 │   ├── data/
 │   │   ├── models/
+│   │   │   ├── ai_meal_profile.dart   # Profil repas du foyer (convives, préférences, allergies, goûts)
+│   │   │   ├── ai_request.dart        # AiRequestType, AiRequestStatus, AiRequest
 │   │   │   ├── app_user.dart
 │   │   │   ├── category.dart          # 43 iconOptions + 24 colorPalette
 │   │   │   ├── household.dart         # HouseholdRole (owner, admin, member, child)
 │   │   │   ├── household_notification.dart
 │   │   │   ├── join_request.dart      # Demandes d'adhésion au foyer
-│   │   │   ├── product.dart           # Marque, prix optionnels, favoris, purchaseCount (sans quantité catalogue)
+│   │   │   ├── product.dart           # Marque, prix optionnels, favoris, purchaseCount, iconEmoji
+│   │   │   ├── recipe.dart            # Recipe, RecipeIngredient (titre, temps, étapes, tags, liste liée)
 │   │   │   ├── shopping_list.dart     # scheduledDate, ListRecurrence, colorHex
 │   │   │   └── shopping_list_item.dart# brand, unitPrice, ItemApprovalStatus (pending/approved)
 │   │   ├── repositories/
@@ -100,6 +109,8 @@ d:\PROGRAMMATION\Courses\
 │   │       └── initial_seed.dart      # AppSnapshot (+ AppSnapshot.empty() pour isolation cloud)
 │   └── features/
 │       ├── agenda/screens/agenda_screen.dart      # 3 vues (Semaine, Mois, À venir), drag&drop, Google/.ics, poubelle
+│       ├── ai/screens/ai_screen.dart              # Onglet premium IA (Demandes, Mes recettes, Admin)
+│       ├── ai/screens/recipe_detail_screen.dart   # Vue cuisine complète (étapes cochables, ingrédients, lien liste)
 │       ├── auth/
 │       │   ├── state/auth_controller.dart         # Email/password, Google OAuth PKCE redirectTo dynamique
 │       │   └── screens/
@@ -114,7 +125,7 @@ d:\PROGRAMMATION\Courses\
 │       ├── lists/screens/lists_screen.dart        # Cartes teintées transparentes (sans barre interne), couleurs, CRUD
 │       ├── shell/
 │       │   ├── appearance_controller.dart         # Persistance SharedPreferences du thème & arrière-plan
-│       │   ├── home_shell.dart                    # Navigation 5 onglets, auto-sync lifecycle + timer 25s, badge demandes
+│       │   ├── home_shell.dart                    # Navigation 6 onglets (dont badge premium IA), auto-sync 25s
 │       │   └── install_prompt_sheet.dart          # Guide installation PWA Android/iOS + bouton APK direct
 │       └── shopping/
 │           ├── state/shopping_controller.dart     # Logique métier complète, anti-doublon récurrence, sync cloud
@@ -127,6 +138,7 @@ d:\PROGRAMMATION\Courses\
 │   ├── schema.sql                     # Schéma SQL documenté complet
 │   └── functions/send-push-notification/index.ts  # Edge Function FCM HTTP v1 (RS256 Web Crypto)
 ├── test/
+│   ├── ai_prompt_builder_test.dart    # Prompt complet IA, fences markdown, validation JSON
 │   ├── category_management_test.dart  # Icônes, palette hex, édition & réaffectation à la suppression
 │   ├── pdf_export_test.dart           # Validation octets %PDF- Modèle 03
 │   ├── recurrence_dedup_test.dart     # Anti-doublon désarchivage + re-clôture liste récurrente
@@ -161,6 +173,8 @@ d:\PROGRAMMATION\Courses\
    - Barre horizontale scrollable des listes actives en haut de **Courses** (défilement tactile, souris et trackpad via `scrollBehavior`) + **glissement gauche/droite sur la carte principale** pour passer à la liste suivante/précédente + bouton **cadenas** (verrouille barre & swipe pour éviter les changements accidentels).
    - **Tri alphabétique français** (insensible à la casse et aux accents) dans **`Articles → Mes articles`** et **`Articles → Suggestions`**.
    - **Bouton `Tout replier` / `Tout ouvrir`** (`CollapseAllSectionsRow`) dans `Courses`, `_QuickAddSheet`, `Articles → Mes articles` et `Articles → Suggestions`.
+   - **Filtre par rayons scrollable verticalement** dans `Choisir un article` (`_QuickAddSheet`) sous `Tous` / `Favoris` / `Top achats` (rangée `Tous/Favoris/Top` scrollable horizontalement, hauteur calculée dynamiquement au-dessus du clavier virtuel sans overflow, et filtres rayons repliés automatiquement pendant une recherche avec clavier ouvert pour afficher immédiatement les résultats).
+   - **Bouton `Annuler` (`↩️`) à côté de `Panier` dans la pilule flottante** (`undoLastRemoveItem`) : restaure les 15 derniers articles supprimés par erreur (local + Supabase).
    - **Suppression d'un article du catalogue** : supprime aussi automatiquement toutes ses occurrences dans les listes (local + Supabase), avec confirmation indiquant le nombre d'occurrences retirées.
    - **Magasins par article (optionnel, incluant `Pharmacie`)** : sélection rapide sur chaque article et ligne de liste (`StoreSelectorField`, `StoreDirectory.suggestions` avec *Pharmacie*, *Leclerc*, *Carrefour*, *Lidl*, *Boulangerie*, *Boucherie*, *Primeur*, *Biocoop*… + ajout libre), **propagation immédiate** aux articles non cochés déjà présents dans les listes actives lors de l'édition dans le catalogue, et **filtre par magasin dans `Courses`** (modes Préparation et Magasin) affiché automatiquement dès qu’au moins un article a un magasin.
 6. **Rayons propres & Modèles de listes Événements / Cadeaux**
@@ -172,6 +186,23 @@ d:\PROGRAMMATION\Courses\
    - Light mode par défaut + 6 thèmes + 9 arrière-plans `CustomPainter` (*Uni*, *Lueur douce*, *Dégradé*, *Points*, *Grille fine*, *Formes douces*, *Fruits*, *Légumes*, *Nature*).
 8. **APK `smartpanier.apk` signé**
    - Renommé `smartpanier.apk` et signé avec un keystore release persistant (secrets GitHub Actions `ANDROID_KEYSTORE_*`) pour des mises à jour Android fluides par-dessus l'ancienne version.
+9. **SmartPanier IA (workflow humain-dans-la-boucle, zéro coût d'API) & icônes emoji par article**
+   - **Onglet dédié `IA` au style premium** (badge dégradé violet/or dans la barre de navigation + compteur des demandes en attente pour l'admin).
+   - **3 types de demandes (Top 3)** : *🍽️ Idée repas / menu*, *📝 Ajout texte / dictée*, *📸 Scan ticket / photo* (photo compressée en `1280px` qualité `72` pour garder les prix lisibles).
+   - **Suivi utilisateur (`Mes demandes`)** avec badges explicites : **`En attente de traitement`** (ambre), **`Traitée ✓`** (émeraude), **`Refusée`** (rouge), nombre d'articles appliqués et note admin. **Regroupement par catégorie** (`Idée repas`, `Ajout texte`, `Scan ticket`, `Enrichir les icônes`) avec sections **repliables/dépliables** (`Tout replier`/`Tout ouvrir`) et bouton **`Annuler` / `Supprimer`** (avec confirmation pour les demandes déjà traitées/refusées ; les recettes, articles et listes déjà créés sont conservés grâce à `ON DELETE SET NULL`).
+   - **Onglet `Admin` strictement réservé à `jadesteban@gmail.com`** (vérifié côté UI *et* RLS / RPC `SECURITY DEFINER` Postgres) : aperçu/zoom photo, bouton **`Copier le prompt complet`** (inclut les rayons du foyer, les magasins dont `Pharmacie`, les unités, la liste cible et le schéma JSON avec emoji `icon`), champ **`Coller le résultat IA (JSON)`** + **`Appliquer pour l’utilisateur`** (retire automatiquement les fences ```` ```json ```` et applique même cross-foyer), et **`Refuser`** avec motif optionnel.
+   - **Enrichissement `icon_emoji`** : colonne `icon_emoji text` sur `products` et `shopping_list_items`, affichée dans les tuiles de `Courses` (Préparation & Magasin), `Choisir un article` et `Articles → Mes articles` dès qu'aucune photo n'est définie. Édition manuelle dans `ArticleCreatorSheet` avec champ compact `62px` et pastille `×` flottante (ne tronque plus l’emoji).
+   - **Scan ticket (`receipt_scan`) en `pièce` par défaut + listes & sélection multiple** : le prompt `AiPromptBuilder` impose `"unit": "pièce"` et `"quantity": 1` (avec le grammage éventuel dans `"note"`) pour les produits emballés à prix fixe afin d’éviter un affichage erroné `€ / kg` ; `"kg"`/`"g"` est réservé au vrac pesé. Les articles Picard `Bibimbap` et `Mezze` déjà importés en `g` ont été corrigés en `pièce` (`default_quantity = 1`) dans `public.products` et dans `public.ai_requests.result_json`.
+     - **Avant validation (Admin)** : interrupteur **`Créer une liste de courses`** (activé par défaut) + champ **`Nom de la liste (modifiable)`** pré-rempli automatiquement avec le magasin détecté dès le collage du JSON (+ résumé articles / magasin / total estimé).
+     - **Après validation (`IA → Demandes → Tickets scannés`)** : cartes dépliables par ticket (magasin, date, miniature zoomable, nombre d’articles, total estimé, bouton `Liste` en 1 tap) + mode **sélection multiple** (`Sélectionner` / appui long, `Tout`/`Aucune`, pilule flottante **`Générer la liste`** / **`Liste globale`**) via `createShoppingListFromReceiptScans` (déduplication stricte catalogue + fusion intelligente des quantités + respect de l’unité corrigée du catalogue).
+   - **Notifications bidirectionnelles** : trigger SQL `ai_request_created` vers l'admin lors d'un envoi, et notifications `ai_request_completed` / `ai_request_rejected` vers le demandeur après traitement.
+   - **Recettes complètes & `Mes recettes`** :
+     - Dans *Recette / Repas*, l’utilisateur peut **coller le texte de sa recette**, **ajouter une photo** (livre / capture) ou **demander une idée à l’IA**, avec **exemples rapides en 1 tap** (*5 repas famille*, *J’ai ça dans le frigo*, *Express 20 min*, *Léger & équilibré*, *Coller ma recette*) et **dictée vocale (`🎙️ Dicter`)** via Web Speech API `fr-FR` sur Web (et focus instantané + guidage micro clavier sur APK/iOS). Le prompt généré s’adapte automatiquement au cas et demande la fusion préalable des ingrédients en double.
+     - **Exemples rapides dynamiques** adaptés au **mini-formulaire repliable `Foyer, préférences & allergies`** (`AiMealProfile`, persisté par foyer : *Adultes/Enfants*, *13 préférences/styles*, *9 allergies/intolérances*, champ libre *On aime / à éviter*) — ces réglages sont aussi injectés automatiquement dans le prompt complet copié par l’admin (`PROFIL FOYER, PRÉFÉRENCES & ALLERGIES`).
+     - **Fusion intelligente des ingrédients dans les listes** (`AppUnits.normalizeIngredientKey` + `AppUnits.tryMergeQuantities` côté Dart, et `normalize_ingredient_key` + `try_merge_qty_unit` côté Supabase) : fusionne par `product_id` ou nom normalisé (casse, accents, `œ→oe`, singulier/pluriel), additionne les unités identiques et convertit `g ↔ kg` / `cL ↔ L` (ex. `500 g + 1 kg → 1,5 kg`, `20 cL + 1 L → 1,2 L`). Les unités incompatibles (`pack` vs `g`) restent sur deux lignes distinctes.
+     - Option **« Créer une nouvelle liste dédiée »** (activée par défaut) : la liste de courses est créée **au moment où l’admin applique le JSON** (pas de liste vide en attente).
+     - **Déduplication stricte dans le catalogue `products`** : si un article existe déjà (insensible à la casse), il **n’est pas recréé** et ses réglages sont conservés (on réutilise son `product_id`, et on complète `icon_emoji` uniquement s’il était vide ; pour `receipt_scan`, prix/marque/magasin sont enrichis).
+     - Rubrique **`Mes recettes`** dans l’onglet `IA` (`Demandes` | `Recettes (X)` | `Admin`) ouvrant `RecipeDetailScreen` (bannière hero, portions/temps/difficulté, ingrédients avec emoji, **étapes numérotées cochables**, astuce, ouverture de la liste liée ou création d’une nouvelle liste en 1 tap).
 
 ---
 
@@ -187,9 +218,11 @@ d:\PROGRAMMATION\Courses\
 | `household_join_requests` | Demandes en attente | `id`, `household_id`, `user_id`, `requester_name`, `requester_color`, `status (pending/approved/rejected)` |
 | `categories` | Rayons globaux (9) & custom | `id`, `household_id (nullable)`, `name`, `icon`, `color_hex`, `sort_order` |
 | `household_category_orders` | Ordre & surcharges par foyer | `(household_id, category_id)`, `sort_order`, `custom_name`, `custom_icon`, `custom_color_hex`, `is_hidden` |
-| `products` | Catalogue intelligent | `id`, `household_id`, `name`, `default_category_id`, `default_unit`, `brand`, `default_price`, `is_favorite`, `purchase_count`, `last_purchased_at` |
-| `shopping_lists` | Listes perso & partagées | `id`, `household_id`, `owner_id`, `visibility`, `name`, `status`, `scheduled_date`, `recurrence`, `color_hex`, `completed_at` |
-| `shopping_list_items` | Articles d'une liste | `id`, `list_id`, `product_id`, `name`, `category_id`, `quantity`, `unit`, `brand`, `unit_price`, `note`, `added_by_user_id`, `is_checked`, `approval_status` |
+| `products` | Catalogue intelligent | `id`, `household_id`, `name`, `default_category_id`, `default_unit`, `brand`, `default_price`, `default_store`, `photo_url`, **`icon_emoji`**, `is_favorite`, `purchase_count`, `last_purchased_at` |
+| `shopping_lists` | Listes perso & partagées | `id`, `household_id`, `owner_id`, `visibility`, `name`, `kind`, `status`, `scheduled_date`, `recurrence`, `color_hex`, `completed_at` |
+| `shopping_list_items` | Articles d'une liste | `id`, `list_id`, `product_id`, `name`, `category_id`, `quantity`, `unit`, `brand`, `unit_price`, `store`, `photo_url`, **`icon_emoji`**, `note`, `added_by_user_id`, `is_checked`, `approval_status`, `needs_vote`, `vote_target_user_id`, `votes` |
+| **`ai_requests`** | **Demandes IA (humain-dans-la-boucle)** | `id`, `household_id`, `list_id`, `requester_user_id`, `requester_name`, `request_type`, `input_text`, `photo_url`, `ai_prompt`, `status`, `result_json`, `admin_note`, `applied_count`, `created_at`, `completed_at` |
+| **`recipes`** | **Recettes du foyer** | `id`, `household_id`, `created_by_user_id`, `source_request_id`, `linked_list_id`, `title`, `description`, `emoji`, `photo_url`, `servings`, `prep_minutes`, `cook_minutes`, `difficulty`, `tags`, `ingredients (jsonb)`, `steps (jsonb)`, `tips`, `created_at` |
 | `household_notifications` | Fil d'activité temps réel | `id`, `household_id`, `actor_user_id`, `type`, `title`, `body`, `list_id`, `read_by` (politique `DELETE` active) |
 | `device_push_tokens` | Jetons FCM par appareil | `id`, `user_id`, `household_id`, `token (unique)`, `platform (android/ios/web)` |
 | `plan_limits` | Limites freemium | `tier (free/pro)`, `max_households`, `max_members_per_household`, `max_active_lists`, `custom_categories_enabled`, `unlimited_history_enabled` |
@@ -201,6 +234,9 @@ d:\PROGRAMMATION\Courses\
 - `request_join_household_by_code(p_code text)` → crée/met à jour la demande `pending` + notifie le propriétaire
 - `approve_join_request(p_request_id uuid, p_role household_role)` → réserve propriétaire, insère dans `household_members` (`joined_at = now()`) + notifie
 - `reject_join_request(p_request_id uuid)` → réserve propriétaire, passe en `rejected`
+- `apply_ai_request_result(p_request_id uuid, p_result jsonb, p_admin_note text)` → réservée admin (`jadesteban@gmail.com`), upsert `products` (avec `icon_emoji`, `default_store`, `brand`, `default_price`), ajoute/met à jour `shopping_list_items` si applicable, passe la demande à `completed` et notifie le foyer demandeur (`ai_request_completed`)
+- `reject_ai_request(p_request_id uuid, p_admin_note text)` → réservée admin, passe à `rejected` et notifie (`ai_request_rejected`)
+- Trigger `trg_notify_admin_on_ai_request` → notifie l'admin (`ai_request_created`) à chaque insertion dans `public.ai_requests`
 
 ### Edge Function déployée
 - `send-push-notification` (`verify_jwt: true`, `ACTIVE`) : vérifie JWT + appartenance au foyer, lit `FIREBASE_SERVICE_ACCOUNT_JSON`, envoie via **FCM HTTP v1** à tous les autres appareils du foyer et supprime automatiquement les jetons `UNREGISTERED` / `INVALID_ARGUMENT`.
@@ -221,6 +257,15 @@ d:\PROGRAMMATION\Courses\
 13. `shopping_list_kind` (`supabase/migrations/20261223_list_kind.sql`) — appliquée le 23/12/2026 (`shopping_lists.kind`: `'shopping' | 'event'`)
 14. `vote_target_user_id` (`supabase/migrations/20261223_vote_target.sql`) — appliquée le 23/12/2026 (`shopping_list_items.vote_target_user_id`)
 15. `article_stores` (`supabase/migrations/20261223_article_stores.sql`) — appliquée le 23/12/2026 (`products.default_store`, `shopping_list_items.store`)
+16. `split_epicerie_and_align_milk` & `reclassify_epicerie_and_milk` (`supabase/migrations/20261224_split_epicerie.sql`) — appliquées le 24/12/2026 (*Épicerie* → *Épicerie salée*, ajout *Huiles & Condiments*, *Petit-déj & Sucré*, *Apéro & Snacks*, *Fêtes & Cadeaux*, laits alignés en *Frais & Crèmerie*)
+17. `ai_requests_and_emoji` (`supabase/migrations/20261224_ai_requests_and_emoji.sql`) — appliquée et vérifiée le 24/12/2026 (`products.icon_emoji`, `shopping_list_items.icon_emoji`, table `public.ai_requests` + RLS + Realtime + trigger `trg_notify_admin_on_ai_request` + RPCs `apply_ai_request_result` & `reject_ai_request`)
+18. `recipes_and_dedup` (`supabase/migrations/20261224_recipes_and_dedup.sql`) — appliquée et vérifiée le 24/12/2026 (table `public.recipes` + RLS + Realtime + mise à jour `apply_ai_request_result` : déduplication stricte `products`, création auto liste dédiée `create_new_list`, sauvegarde fiche recette)
+19. `smart_ingredient_merge` (`supabase/migrations/20261224_smart_ingredient_merge.sql`) — appliquée et vérifiée le 24/12/2026 (fonctions SQL `normalize_ingredient_key`, `normalize_unit_label`, `try_merge_qty_unit` + fusion intelligente dans `apply_ai_request_result` avec compteur de fusions dans la notification)
+20. `fix_notifications_type_check` (`supabase/migrations/20261224_fix_notifications_type_check.sql`) — appliquée et vérifiée le 24/12/2026 (ajout de `ai_request_created`, `ai_request_completed`, `ai_request_rejected`, `join_request`, `join_approved` à la contrainte `CHECK` de `household_notifications`)
+21. `multi_recipes_images_status` (`supabase/migrations/20261224_multi_recipes_images_status.sql`) — appliquée et vérifiée le 24/12/2026 (`recipes.image_url`, `is_favorite`, `is_done`, `done_at` + support tableau `"recipes": [...]` par plat dans `apply_ai_request_result` avec rétrocompatibilité `"recipe"`)
+22. `ai_enrich_icons` (`supabase/migrations/20261224_ai_enrich_icons.sql`) — appliquée et vérifiée le 24/12/2026 (`enrich_icons` ajouté à `ai_requests_request_type_check` + `notify_admin_on_ai_request` + `apply_ai_request_result` mettant à jour `products.icon_emoji` et `shopping_list_items.icon_emoji` sans créer d’articles)
+23. `audit_hardening` (`supabase/migrations/20261224_audit_hardening.sql`) — appliquée et vérifiée le 24/12/2026 (suppression RPC legacy `join_household_by_code`, `revoke` REST sur `notify_admin_on_ai_request`, index `idx_shopping_items_vote_target`, normalisation `Coca zero`)
+24. `ai_requests_allow_delete_own_all_statuses` (`supabase/migrations/20261224_ai_requests_delete_own.sql`) — appliquée et vérifiée le 24/12/2026 (politique RLS `ai_requests_delete` autorisant le demandeur à supprimer ses propres demandes quel que soit leur statut, en plus de l’admin)
 
 ---
 
@@ -259,7 +304,7 @@ d:\PROGRAMMATION\Courses\
 
 > Toujours passer **`--no-version-check`** à `flutter` sur cette machine (évite un blocage réseau).
 
-### Lancer les tests (5/5)
+### Lancer les tests (14/14)
 ```powershell
 flutter --no-version-check test
 ```

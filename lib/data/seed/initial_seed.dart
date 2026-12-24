@@ -1,10 +1,12 @@
 import '../../core/constants/feature_flags.dart';
+import '../models/ai_request.dart';
 import '../models/app_user.dart';
 import '../models/category.dart';
 import '../models/household.dart';
 import '../models/household_notification.dart';
 import '../models/join_request.dart';
 import '../models/product.dart';
+import '../models/recipe.dart';
 import '../models/shopping_list.dart';
 import '../models/shopping_list_item.dart';
 
@@ -21,6 +23,8 @@ class AppSnapshot {
     required this.items,
     this.notifications = const [],
     this.pendingJoinRequests = const [],
+    this.aiRequests = const [],
+    this.recipes = const [],
     required this.activeListId,
     required this.isDarkMode,
   });
@@ -35,6 +39,8 @@ class AppSnapshot {
   final List<ShoppingListItem> items;
   final List<HouseholdNotification> notifications;
   final List<JoinRequest> pendingJoinRequests;
+  final List<AiRequest> aiRequests;
+  final List<Recipe> recipes;
   final String activeListId;
   final bool isDarkMode;
 
@@ -70,6 +76,8 @@ class AppSnapshot {
     List<ShoppingListItem>? items,
     List<HouseholdNotification>? notifications,
     List<JoinRequest>? pendingJoinRequests,
+    List<AiRequest>? aiRequests,
+    List<Recipe>? recipes,
     String? activeListId,
     bool? isDarkMode,
   }) {
@@ -84,6 +92,8 @@ class AppSnapshot {
       items: items ?? this.items,
       notifications: notifications ?? this.notifications,
       pendingJoinRequests: pendingJoinRequests ?? this.pendingJoinRequests,
+      aiRequests: aiRequests ?? this.aiRequests,
+      recipes: recipes ?? this.recipes,
       activeListId: activeListId ?? this.activeListId,
       isDarkMode: isDarkMode ?? this.isDarkMode,
     );
@@ -99,6 +109,8 @@ class AppSnapshot {
         'lists': lists.map((l) => l.toJson()).toList(),
         'items': items.map((i) => i.toJson()).toList(),
         'notifications': notifications.map((n) => n.toJson()).toList(),
+        'ai_requests': aiRequests.map((r) => r.toJson()).toList(),
+        'recipes': recipes.map((r) => r.toJson()).toList(),
         'active_list_id': activeListId,
         'is_dark_mode': isDarkMode,
       };
@@ -128,6 +140,12 @@ class AppSnapshot {
           .toList(),
       notifications: (json['notifications'] as List<dynamic>? ?? const [])
           .map((e) => HouseholdNotification.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      aiRequests: (json['ai_requests'] as List<dynamic>? ?? const [])
+          .map((e) => AiRequest.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      recipes: (json['recipes'] as List<dynamic>? ?? const [])
+          .map((e) => Recipe.fromJson(e as Map<String, dynamic>))
           .toList(),
       activeListId: json['active_list_id'] as String? ?? (lists.isNotEmpty ? lists.first.id : ''),
       isDarkMode: json['is_dark_mode'] as bool? ?? false,
