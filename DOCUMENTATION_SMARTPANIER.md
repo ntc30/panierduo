@@ -1,6 +1,6 @@
 # SmartPanier — Documentation Technique & Guide de Reprise (IA / Dev)
 
-> **Dernière mise à jour :** 24 décembre 2026 (`IA → Demandes → Mes demandes` regroupées par catégorie, repliables/dépliables avec `Tout replier`/`Tout ouvrir`, et suppression possible sur tous les statuts avec RLS `ai_requests_delete` mis à jour)  
+> **Dernière mise à jour :** 24 décembre 2026 (Intégration **Firebase Cloud Messaging (FCM)** Android + pré-config Web PWA sur `smartpanier-2eeb1`, `google-services.json`, `PushNotificationService`, `web/firebase-messaging-sw.js`, permission Android 13+ `POST_NOTIFICATIONS` ; suppression de l’ancien asset `panierduo-android.apk` ; déploiement Web `596c57fc` et APK `51576500776` en production)  
 > **Application :** SmartPanier (liste de courses collaborative temps réel, hors-ligne, freemium)  
 > **Codebase :** Flutter unique (Web PWA · Android APK · iOS PWA) + Supabase (PostgreSQL · Auth · Realtime · Edge Functions)
 
@@ -40,7 +40,7 @@
 - **Utilitaires :** `wakelock_plus: ^1.8.2`, `url_launcher: ^6.3.3`, `uuid: ^4.7.0`, `crypto: ^3.0.8`, `web: ^1.1.2`
 - **Hébergement Web PWA :** Cloudflare Pages (déploiement direct via API + `_headers` optimisé)
 - **CI/CD Android APK :** GitHub Actions (`.github/workflows/android-apk.yml`) → GitHub Releases (`tag: latest`, fichier **`smartpanier.apk` signé** avec keystore release persistant)
-- **Push notifications fermées (préparé) :** Table `device_push_tokens` + Edge Function Deno `send-push-notification` (FCM HTTP v1)
+- **Push notifications fermées (FCM HTTP v1) :** `firebase_core: ^5.3.0`, `firebase_messaging: ^17.2.0` (projet `smartpanier-2eeb1`), table `device_push_tokens` + Edge Function Deno `send-push-notification` + `web/firebase-messaging-sw.js` (Firebase JS SDK `13.4.0`)
 
 ---
 
@@ -294,9 +294,9 @@ d:\PROGRAMMATION\Courses\
   - `io.panierduo.app://login-callback`
 
 ### Pour finaliser les vrais push écran verrouillé (FCM) — étape restante
-1. Créer un projet gratuit sur https://console.firebase.google.com/ et ajouter une app Android (`com.panierduo.courses_app`) → télécharger `google-services.json`.
-2. Générer une clé privée de compte de service JSON → l'ajouter en secret **`FIREBASE_SERVICE_ACCOUNT_JSON`** dans Supabase Edge Functions Secrets.
-3. Ajouter `firebase_core` + `firebase_messaging` côté Flutter + `android/app/google-services.json` + service worker Web Push.
+- **Android : prêt côté code** (`android/app/google-services.json` présent, plugin Gradle `com.google.gms.google-services: 4.6.0`, `POST_NOTIFICATIONS`, `firebase_core`, `firebase_messaging`, `PushNotificationService`).
+- **Serveur Supabase :** coller le contenu de la clé privée de compte de service (`smartpanier-2eeb1-firebase-adminsdk-*.json`) dans le secret **`FIREBASE_SERVICE_ACCOUNT_JSON`** sur https://supabase.com/dashboard/project/chnetcjknfavetvrchje/settings/functions (jamais dans Git !).
+- **Web Push PWA (prêt côté code) :** clé publique VAPID et `webAppId` (`1:112136437507:web:9b744717cd37fd8f56f336`) intégrés dans `PushNotificationService` et `web/firebase-messaging-sw.js`. Fonctionne sur Chrome/Edge/Android et sur **iPhone / iPad (iOS 16.4+) une fois la PWA ajoutée à l’écran d’accueil**.
 
 ---
 

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/push_notification_service.dart';
 import '../../../core/platform/system_notifications.dart';
 import '../../../core/theme/app_colors.dart';
 import '../state/shopping_controller.dart';
@@ -16,6 +17,17 @@ class NotificationsSheet extends ConsumerStatefulWidget {
 class _NotificationsSheetState extends ConsumerState<NotificationsSheet> {
   NotificationPermissionStatus _perm = SystemNotifications.permission;
   bool _requesting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPermission();
+  }
+
+  Future<void> _loadPermission() async {
+    final status = await PushNotificationService.getPermissionStatus();
+    if (mounted) setState(() => _perm = status);
+  }
 
   String _relativeTime(DateTime dt) {
     final diff = DateTime.now().difference(dt);
@@ -52,7 +64,9 @@ class _NotificationsSheetState extends ConsumerState<NotificationsSheet> {
 
   Future<void> _enableSystemAlerts() async {
     setState(() => _requesting = true);
-    final next = await SystemNotifications.requestPermission();
+    final next = await ref
+        .read(shoppingControllerProvider.notifier)
+        .enablePushNotifications();
     if (!mounted) return;
     setState(() {
       _perm = next;
@@ -114,7 +128,8 @@ class _NotificationsSheetState extends ConsumerState<NotificationsSheet> {
                   ),
               ],
             ),
-            if (kIsWeb && _perm != NotificationPermissionStatus.unsupported) ...[
+            if ((kIsWeb && _perm != NotificationPermissionStatus.unsupported) ||
+                (!kIsWeb && PushNotificationService.isSupportedOnPlatform)) ...[
               const SizedBox(height: 6),
               Container(
                 padding:

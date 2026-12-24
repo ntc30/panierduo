@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "112136437507",
+    "project_id": "smartpanier-2eeb1",
+    "storage_bucket": "smartpanier-2eeb1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:112136437507:android:3483cfa7aa7a81bf56f336",
+        "android_client_info": {
+          "package_name": "com.panierduo.courses_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCO2GTpYPeIyD8fsGhywZwfedWpq4Vk12k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

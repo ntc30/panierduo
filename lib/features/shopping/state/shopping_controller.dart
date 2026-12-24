@@ -9,6 +9,7 @@ import '../../../core/constants/app_units.dart';
 import '../../../core/constants/feature_flags.dart';
 import '../../../core/platform/ai_prompt_builder.dart';
 import '../../../core/platform/haptics.dart';
+import '../../../core/platform/push_notification_service.dart';
 import '../../../core/platform/system_notifications.dart';
 import '../../../data/models/ai_request.dart';
 import '../../../data/models/app_user.dart';
@@ -476,6 +477,12 @@ class ShoppingController extends Notifier<ShoppingState> {
         isCloudSynced: true,
         lastSyncEvent: showToast ? 'Synchronisé avec le foyer' : state.lastSyncEvent,
       );
+      unawaited(
+        PushNotificationService.registerIfPermitted(
+          cloud: cloud,
+          householdId: remote.household.id,
+        ),
+      );
       unawaited(_repo.saveSnapshot(remote));
       cloud.subscribeToChanges(remote.household.id, (_, _) {
         _realtimeDebounce?.cancel();
@@ -499,6 +506,13 @@ class ShoppingController extends Notifier<ShoppingState> {
       clearSyncEvent: syncEvent == null,
     );
     unawaited(_repo.saveSnapshot(orderedNext));
+  }
+
+  Future<NotificationPermissionStatus> enablePushNotifications() {
+    return PushNotificationService.requestAndRegister(
+      cloud: _cloud,
+      householdId: state.snapshot.household.id,
+    );
   }
 
   void setViewMode(ShoppingViewMode mode) {
