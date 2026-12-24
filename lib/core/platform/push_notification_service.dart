@@ -49,6 +49,39 @@ class PushNotificationService {
   static String? _lastRegisteredKey;
   static SupabaseSyncService? _activeCloud;
   static String? _activeHouseholdId;
+  static void Function({String? listId, String? title, String? body})?
+      _onOpenCallback;
+  static ({String? listId, String? title, String? body})? _pendingOpenPayload;
+
+  /// Branche la navigation à exécuter lorsqu'une notification push est touchée.
+  static void setOnOpenCallback(
+    void Function({String? listId, String? title, String? body})? callback,
+  ) {
+    _onOpenCallback = callback;
+    final pending = _pendingOpenPayload;
+    if (callback != null && pending != null) {
+      _pendingOpenPayload = null;
+      callback(
+        listId: pending.listId,
+        title: pending.title,
+        body: pending.body,
+      );
+    }
+  }
+
+  static void _dispatchOpenFromMessage(RemoteMessage message) {
+    final rawListId = message.data['list_id']?.toString().trim();
+    final listId = (rawListId != null && rawListId.isNotEmpty) ? rawListId : null;
+    final title =
+        message.notification?.title ?? message.data['title']?.toString();
+    final body = message.notification?.body ?? message.data['body']?.toString();
+    final cb = _onOpenCallback;
+    if (cb != null) {
+      cb(listId: listId, title: title, body: body);
+    } else {
+      _pendingOpenPayload = (listId: listId, title: title, body: body);
+    }
+  }
 
   static bool get isSupportedOnPlatform {
     if (kIsWeb) return webAppId.trim().isNotEmpty;
@@ -133,6 +166,16 @@ class PushNotificationService {
         unawaited(SystemNotifications.show(title: title, body: body));
       }
     });
+
+    // Ouverture au clic sur une notification quand l'app est en arrière-plan.
+    FirebaseMessaging.onMessageOpenedApp.listen(_dispatchOpenFromMessage);
+
+    // Ouverture au clic sur une notification quand l'app était complètement fermée.
+    unawaited(
+      FirebaseMessaging.instance.getInitialMessage().then((initial) {
+        if (initial != null) _dispatchOpenFromMessage(initial);
+      }).catchError((_) {}),
+    );
   }
 
   /// Enregistre automatiquement le jeton FCM si l'utilisateur a déjà autorisé les notifications.

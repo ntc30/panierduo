@@ -146,7 +146,8 @@ class AppTheme {
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         showDragHandle: true,
-        dragHandleColor: border,
+        dragHandleColor: colorScheme.onSurface.withValues(alpha: 0.30),
+        dragHandleSize: const Size(48, 5),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,

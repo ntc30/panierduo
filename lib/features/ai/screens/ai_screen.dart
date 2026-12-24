@@ -3419,6 +3419,30 @@ class _AdminRequestCardState extends ConsumerState<_AdminRequestCard> {
     );
   }
 
+  Future<void> _sharePhotoAndPrompt() async {
+    final url = widget.request.photoUrl;
+    if (url == null || url.isEmpty) return;
+    final ok = await ImageExportHelper.shareImageWithPrompt(
+      url,
+      prompt: widget.request.aiPrompt,
+      filename: 'smartpanier-${widget.request.requestType.dbValue}.jpg',
+    );
+    if (!mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppColors.primary,
+          duration: Duration(seconds: 4),
+          content: Text(
+            'Photo + prompt envoyés au partage (et prompt copié en secours si besoin) !',
+          ),
+        ),
+      );
+      return;
+    }
+    await _copyPrompt();
+  }
+
   Future<void> _copyPhoto() async {
     final url = widget.request.photoUrl;
     if (url == null || url.isEmpty) return;
@@ -3433,7 +3457,7 @@ class _AdminRequestCardState extends ConsumerState<_AdminRequestCard> {
       );
       return;
     }
-    // Fallback fiable sur HTTP local / mobile : télécharge le fichier image
+    // Fallback fiable sur Android APK / HTTP local : partage ou télécharge le fichier image
     final dl = await ImageExportHelper.downloadImage(
       url,
       filename: 'smartpanier-${widget.request.requestType.dbValue}.jpg',
@@ -3444,7 +3468,7 @@ class _AdminRequestCardState extends ConsumerState<_AdminRequestCard> {
         backgroundColor: dl ? AppColors.primary : AppColors.warning,
         content: Text(
           dl
-              ? 'Copie image directe indisponible ici — photo téléchargée ! Joignez-la à votre chatbot.'
+              ? 'Menu de partage / téléchargement ouvert ! Enregistrez ou envoyez la photo à votre chatbot.'
               : 'Touchez la miniature pour afficher / enregistrer la photo.',
         ),
       ),
@@ -3464,8 +3488,8 @@ class _AdminRequestCardState extends ConsumerState<_AdminRequestCard> {
         backgroundColor: ok ? AppColors.primary : AppColors.warning,
         content: Text(
           ok
-              ? 'Photo téléchargée ! Joignez-la au prompt dans votre chatbot.'
-              : 'Impossible de télécharger automatiquement sur cette plateforme.',
+              ? 'Photo prête ! Enregistrez-la ou envoyez-la à votre chatbot.'
+              : 'Impossible d’exporter automatiquement sur cette plateforme.',
         ),
       ),
     );
@@ -3686,6 +3710,21 @@ class _AdminRequestCardState extends ConsumerState<_AdminRequestCard> {
                           spacing: 6,
                           runSpacing: 4,
                           children: [
+                            FilledButton.icon(
+                              onPressed: _sharePhotoAndPrompt,
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                              ),
+                              icon: const Icon(Icons.share_rounded, size: 14),
+                              label: const Text(
+                                'Partager photo + prompt',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
                             FilledButton.tonalIcon(
                               onPressed: _copyPhoto,
                               style: FilledButton.styleFrom(

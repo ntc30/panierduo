@@ -64,4 +64,12 @@ class ImageExportHelper {
       return false;
     }
   }
+
+  /// Sur Web, les navigateurs ne permettent pas de copier texte + image simultanément.
+  static Future<bool> shareImageWithPrompt(
+    String dataUrl, {
+    required String prompt,
+    String filename = 'smartpanier-photo.jpg',
+  }) async =>
+      false;
 }

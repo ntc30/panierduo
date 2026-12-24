@@ -198,9 +198,9 @@ class _ArticleCreatorSheetState extends ConsumerState<ArticleCreatorSheet> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Fermer',
+                    tooltip: 'Baisser / Fermer',
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 26),
                   ),
                 ],
               ),
@@ -493,8 +493,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      enableDrag: false,
-      showDragHandle: false,
+      enableDrag: true,
+      showDragHandle: true,
       builder: (_) => ArticleCreatorSheet(existing: existing),
     );
   }

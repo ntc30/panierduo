@@ -180,6 +180,10 @@ Deno.serve(async (req: Request) => {
     const staleIds: string[] = [];
 
     for (const row of tokens) {
+      const listId = payload.list_id?.trim() ?? "";
+      const targetLink = listId
+        ? `https://panierduo.pages.dev/?list_id=${encodeURIComponent(listId)}`
+        : "https://panierduo.pages.dev/";
       const fcmRes = await fetch(fcmEndpoint, {
         method: "POST",
         headers: {
@@ -192,23 +196,32 @@ Deno.serve(async (req: Request) => {
             notification: { title, body },
             data: {
               household_id: householdId,
-              list_id: payload.list_id ?? "",
+              list_id: listId,
+              title,
+              body,
             },
             android: {
               priority: "HIGH",
               notification: {
                 sound: "default",
                 color: "#10B981",
+                click_action: "FLUTTER_NOTIFICATION_CLICK",
               },
             },
             webpush: {
               notification: {
                 title,
                 body,
-                icon: "https://panierduo.pages.dev/icons/Icon-192.png?v=2",
+                icon: "https://panierduo.pages.dev/icons/Icon-192.png?v=3",
+                badge: "https://panierduo.pages.dev/icons/Icon-192.png?v=3",
+                data: {
+                  household_id: householdId,
+                  list_id: listId,
+                  url: targetLink,
+                },
               },
               fcm_options: {
-                link: "https://panierduo.pages.dev/",
+                link: targetLink,
               },
             },
           },

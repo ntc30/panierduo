@@ -56,8 +56,8 @@ class CategoryEditorSheet extends StatefulWidget {
     return showModalBottomSheet<CategoryEditorResult>(
       context: context,
       isScrollControlled: true,
-      enableDrag: false,
-      showDragHandle: false,
+      enableDrag: true,
+      showDragHandle: true,
       builder: (_) => CategoryEditorSheet(
         existing: existing,
         initialKind: initialKind,
@@ -248,9 +248,9 @@ class _CategoryEditorSheetState extends State<CategoryEditorSheet> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Fermer',
+                    tooltip: 'Baisser / Fermer',
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 26),
                   ),
                 ],
               ),

@@ -108,6 +108,11 @@ class _ItemEditorSheetState extends State<ItemEditorSheet> {
                 ),
                 const Spacer(),
                 MemberBadge(user: widget.addedBy),
+                IconButton(
+                  tooltip: 'Baisser / Fermer',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 26),
+                ),
               ],
             ),
             const SizedBox(height: 16),

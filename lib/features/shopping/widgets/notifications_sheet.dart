@@ -126,6 +126,11 @@ class _NotificationsSheetState extends ConsumerState<NotificationsSheet> {
                     icon: const Icon(Icons.delete_sweep_rounded, size: 18),
                     label: const Text('Tout effacer'),
                   ),
+                IconButton(
+                  tooltip: 'Baisser / Fermer',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 26),
+                ),
               ],
             ),
             if ((kIsWeb && _perm != NotificationPermissionStatus.unsupported) ||

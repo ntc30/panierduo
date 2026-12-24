@@ -66,16 +66,33 @@
         return false;
       }
       try {
-        new Notification(title, {
+        const notif = new Notification(title, {
           body: body || '',
-          icon: 'icons/Icon-192.png?v=2',
-          badge: 'icons/Icon-192.png?v=2',
+          icon: 'icons/Icon-192.png?v=3',
+          badge: 'icons/Icon-192.png?v=3',
         });
+        notif.onclick = function () {
+          try { window.focus(); } catch (_) {}
+          try { notif.close(); } catch (_) {}
+        };
         return true;
       } catch (e) {
         return false;
       }
     };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', function (event) {
+        const data = event && event.data;
+        if (data && data.type === 'SMARTPANIER_NOTIFICATION_CLICK') {
+          try { window.focus(); } catch (_) {}
+          if (data.list_id) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('list_id', data.list_id);
+            window.history.replaceState({}, '', url.toString());
+          }
+        }
+      });
+    }
   </script>
 </head>
 <body>

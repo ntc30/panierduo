@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform/invite_link_service.dart';
+import '../../core/platform/push_notification_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../agenda/screens/agenda_screen.dart';
 import '../ai/screens/ai_screen.dart';
@@ -12,6 +13,7 @@ import '../household/screens/household_screen.dart';
 import '../lists/screens/lists_screen.dart';
 import '../shopping/screens/shopping_list_screen.dart';
 import '../shopping/state/shopping_controller.dart';
+import '../shopping/widgets/notifications_sheet.dart';
 import 'install_prompt_sheet.dart';
 
 class HomeShell extends ConsumerStatefulWidget {
@@ -33,7 +35,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    PushNotificationService.setOnOpenCallback(_handleNotificationOpen);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _maybeOpenListFromUrl();
       await _maybeShowPendingInvite();
       await _maybeShowInstallPrompt();
     });
@@ -50,9 +54,61 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   @override
   void dispose() {
+    PushNotificationService.setOnOpenCallback(null);
     _syncTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _maybeOpenListFromUrl() async {
+    final listId = Uri.base.queryParameters['list_id']?.trim();
+    if (listId == null || listId.isEmpty) return;
+    await _handleNotificationOpen(listId: listId);
+  }
+
+  Future<void> _handleNotificationOpen({
+    String? listId,
+    String? title,
+    String? body,
+  }) async {
+    if (!mounted) return;
+    final controller = ref.read(shoppingControllerProvider.notifier);
+    if (ref.read(shoppingControllerProvider).isCloudSynced) {
+      await controller.refreshFromCloud();
+    }
+    if (!mounted) return;
+
+    final cleanListId = listId?.trim();
+    if (cleanListId != null && cleanListId.isNotEmpty) {
+      final exists = ref
+          .read(shoppingControllerProvider)
+          .snapshot
+          .lists
+          .any((l) => l.id == cleanListId);
+      if (exists) {
+        controller.selectList(cleanListId);
+        _selectTab(0);
+        return;
+      }
+    }
+
+    final text = '${title ?? ''} ${body ?? ''}'.toLowerCase();
+    if (text.contains('ia') ||
+        text.contains('recette') ||
+        text.contains('ticket') ||
+        text.contains('demande') ||
+        text.contains('icône') ||
+        text.contains('icone')) {
+      _selectTab(4);
+      return;
+    }
+
+    _selectTab(0);
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const NotificationsSheet(),
+    );
   }
 
   @override

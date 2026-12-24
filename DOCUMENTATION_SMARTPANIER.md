@@ -1,6 +1,6 @@
 # SmartPanier — Documentation Technique & Guide de Reprise (IA / Dev)
 
-> **Dernière mise à jour :** 24 décembre 2026 (Intégration **Firebase Cloud Messaging (FCM)** Android + pré-config Web PWA sur `smartpanier-2eeb1`, `google-services.json`, `PushNotificationService`, `web/firebase-messaging-sw.js`, permission Android 13+ `POST_NOTIFICATIONS` ; suppression de l’ancien asset `panierduo-android.apk` ; déploiement Web `596c57fc` et APK `51576500776` en production)  
+> **Dernière mise à jour :** 24 décembre 2026 (`ImageExportHelper` natif Android/iOS via `share_plus` + `path_provider` : partage direct **`Partager photo + prompt`** et export image fonctionnels dans l’APK ; bouton **`👁️`** pour masquer le nom de la liste ; bandeaux **`À valider`** & **`Avis demandés`** repliables/scrollables + **`Tout accepter`** ; flèche **`⌄`** sur les modales)  
 > **Application :** SmartPanier (liste de courses collaborative temps réel, hors-ligne, freemium)  
 > **Codebase :** Flutter unique (Web PWA · Android APK · iOS PWA) + Supabase (PostgreSQL · Auth · Realtime · Edge Functions)
 

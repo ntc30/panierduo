@@ -6,4 +6,11 @@ class ImageExportHelper {
 
   static Future<bool> downloadImage(String dataUrl, {String filename = 'smartpanier-photo.jpg'}) async =>
       false;
+
+  static Future<bool> shareImageWithPrompt(
+    String dataUrl, {
+    required String prompt,
+    String filename = 'smartpanier-photo.jpg',
+  }) async =>
+      false;
 }

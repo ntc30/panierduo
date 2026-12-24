@@ -39,7 +39,11 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   final Set<String> _animatingOutIds = {};
   ShoppingViewMode? _lastWakelockMode;
   bool _listsBarLocked = false;
+  bool _heroCardHidden = false;
+  bool _approvalsExpanded = true;
+  bool _votesExpanded = true;
   static const _listsBarLockKey = 'smartpanier_lists_bar_locked_v1';
+  static const _heroCardHiddenKey = 'smartpanier_hero_card_hidden_v1';
 
   @override
   void initState() {
@@ -50,7 +54,17 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   Future<void> _loadListsBarLock() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    setState(() => _listsBarLocked = prefs.getBool(_listsBarLockKey) ?? false);
+    setState(() {
+      _listsBarLocked = prefs.getBool(_listsBarLockKey) ?? false;
+      _heroCardHidden = prefs.getBool(_heroCardHiddenKey) ?? false;
+    });
+  }
+
+  Future<void> _toggleHeroCardHidden() async {
+    final next = !_heroCardHidden;
+    setState(() => _heroCardHidden = next);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_heroCardHiddenKey, next);
   }
 
   Future<void> _toggleListsBarLock() async {
@@ -569,8 +583,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      enableDrag: false,
-      showDragHandle: false,
+      enableDrag: true,
+      showDragHandle: true,
       builder: (_) => _QuickAddSheet(
         isEventContext: isEventList,
         preferredCategoryId: preferredCatId,
@@ -885,13 +899,62 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                             : cs.onSurface.withValues(alpha: 0.55),
                       ),
                     ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
+                      tooltip: _heroCardHidden
+                          ? 'Afficher le nom de la liste'
+                          : 'Masquer le nom de la liste',
+                      onPressed: _toggleHeroCardHidden,
+                      icon: Icon(
+                        _heroCardHidden
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 17,
+                        color: _heroCardHidden
+                            ? cs.primary
+                            : cs.onSurface.withValues(alpha: 0.55),
+                      ),
+                    ),
                   ],
                 ),
               ),
 
+            // Si une seule liste active, garde un petit bouton discret pour masquer / réafficher la carte.
+            if (!inStore && state.activeLists.length <= 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 12, 4),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _toggleHeroCardHidden,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      foregroundColor: _heroCardHidden
+                          ? cs.primary
+                          : cs.onSurface.withValues(alpha: 0.6),
+                    ),
+                    icon: Icon(
+                      _heroCardHidden
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 15,
+                    ),
+                    label: Text(
+                      _heroCardHidden
+                          ? 'Afficher « ${list?.name ?? 'la liste'} »'
+                          : 'Masquer la carte',
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                  ),
+                ),
+              ),
+
             // CARTE HERO avec anneau de progression, couleur de liste, swipe gauche/droite & avatars
-            // Masquée automatiquement en Mode magasin pour libérer un maximum d'espace pour les articles.
-            if (!inStore)
+            // Masquée automatiquement en Mode magasin OU manuellement via le bouton œil.
+            if (!inStore && !_heroCardHidden)
             Builder(
               builder: (context) {
                 final accent = list?.colorHex != null
@@ -1082,7 +1145,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
               },
             ),
 
-            // Bandeau "À valider" pour les ajouts faits par un profil Enfant
+            // Bandeau "À valider" (repliable + scrollable + "Tout accepter")
             if (state.pendingApprovalItems.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -1098,82 +1161,144 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.hourglass_top_rounded,
-                            size: 16,
-                            color: AppColors.warning,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            state.canCurrentUserApprove
-                                ? 'À valider (${state.pendingApprovalItems.length})'
-                                : 'En attente de validation (${state.pendingApprovalItems.length})',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => setState(
+                          () => _approvalsExpanded = !_approvalsExpanded,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.hourglass_top_rounded,
+                              size: 16,
                               color: AppColors.warning,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                state.canCurrentUserApprove
+                                    ? 'À valider (${state.pendingApprovalItems.length})'
+                                    : 'En attente de validation (${state.pendingApprovalItems.length})',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.warning,
+                                ),
+                              ),
+                            ),
+                            if (state.canCurrentUserApprove &&
+                                state.pendingApprovalItems.length > 1)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: FilledButton.tonalIcon(
+                                  onPressed: controller.approveAllPendingItems,
+                                  style: FilledButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    backgroundColor: AppColors.primary
+                                        .withValues(alpha: 0.18),
+                                    foregroundColor: AppColors.primary,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.done_all_rounded,
+                                    size: 15,
+                                  ),
+                                  label: const Text(
+                                    'Tout accepter',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            AnimatedRotation(
+                              turns: _approvalsExpanded ? 0 : -0.25,
+                              duration: const Duration(milliseconds: 180),
+                              child: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 19,
+                                color: AppColors.warning,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      for (final pItem in state.pendingApprovalItems)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Row(
-                            children: [
-                              MemberBadge(
-                                user: state.userById(pItem.addedByUserId),
-                                compact: true,
-                                showName: false,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '${pItem.name} (${AppUnits.formatQtyWithUnit(pItem.quantity, pItem.unit)})',
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
+                      if (_approvalsExpanded) ...[
+                        const SizedBox(height: 8),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 170),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              children: [
+                                for (final pItem in state.pendingApprovalItems)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: Row(
+                                      children: [
+                                        MemberBadge(
+                                          user: state
+                                              .userById(pItem.addedByUserId),
+                                          compact: true,
+                                          showName: false,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            '${pItem.name} (${AppUnits.formatQtyWithUnit(pItem.quantity, pItem.unit)})',
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        if (state.canCurrentUserApprove) ...[
+                                          IconButton(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            tooltip: 'Refuser',
+                                            onPressed: () => controller
+                                                .rejectItem(pItem.id),
+                                            icon: const Icon(
+                                              Icons.thumb_down_rounded,
+                                              size: 19,
+                                              color: AppColors.danger,
+                                            ),
+                                          ),
+                                          IconButton.filledTonal(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            tooltip: 'Valider',
+                                            style: IconButton.styleFrom(
+                                              backgroundColor: AppColors.primary
+                                                  .withValues(alpha: 0.16),
+                                            ),
+                                            onPressed: () => controller
+                                                .approveItem(pItem.id),
+                                            icon: const Icon(
+                                              Icons.thumb_up_rounded,
+                                              size: 19,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ),
-                              if (state.canCurrentUserApprove) ...[
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  tooltip: 'Refuser',
-                                  onPressed: () => controller.rejectItem(pItem.id),
-                                  icon: const Icon(
-                                    Icons.thumb_down_rounded,
-                                    size: 19,
-                                    color: AppColors.danger,
-                                  ),
-                                ),
-                                IconButton.filledTonal(
-                                  visualDensity: VisualDensity.compact,
-                                  tooltip: 'Valider',
-                                  style: IconButton.styleFrom(
-                                    backgroundColor:
-                                        AppColors.primary.withValues(alpha: 0.16),
-                                  ),
-                                  onPressed: () => controller.approveItem(pItem.id),
-                                  icon: const Icon(
-                                    Icons.thumb_up_rounded,
-                                    size: 19,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
                               ],
-                            ],
+                            ),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
               ),
 
-            // Bandeau "Avis demandés (👍 / 👎)" pour les validations collaboratives
+            // Bandeau "Avis demandés (👍 / 👎)" (repliable + scrollable)
             if (voteRequestedItems.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -1189,99 +1314,151 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.thumbs_up_down_rounded,
-                            size: 16,
-                            color: cs.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Avis demandés (${voteRequestedItems.length})',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () =>
+                            setState(() => _votesExpanded = !_votesExpanded),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.thumbs_up_down_rounded,
+                              size: 16,
                               color: cs.primary,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Avis demandés (${voteRequestedItems.length})',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: cs.primary,
+                                ),
+                              ),
+                            ),
+                            AnimatedRotation(
+                              turns: _votesExpanded ? 0 : -0.25,
+                              duration: const Duration(milliseconds: 180),
+                              child: Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 19,
+                                color: cs.primary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      for (final vItem in voteRequestedItems)
-                        Builder(
-                          builder: (context) {
-                            final targetId = vItem.voteTargetUserId;
-                            final targetName = targetId != null
-                                ? state.userById(targetId).displayName
-                                : null;
-                            final targetVote =
-                                targetId != null ? vItem.voteBy(targetId) : null;
-                            final statusText = targetName == null
-                                ? null
-                                : (targetVote == 'up'
-                                    ? '👍 Validé par $targetName'
-                                    : (targetVote == 'down'
-                                        ? '👎 Refusé par $targetName'
-                                        : '⏳ Avis demandé à $targetName'));
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: () => _openVoteRequestSheet(context, vItem),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            vItem.name,
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          if (statusText != null)
-                                            Text(
-                                              statusText,
-                                              style: TextStyle(
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: targetVote == 'up'
-                                                    ? AppColors.primary
-                                                    : (targetVote == 'down'
-                                                        ? AppColors.danger
-                                                        : cs.onSurface
-                                                            .withValues(alpha: 0.65)),
+                      if (_votesExpanded) ...[
+                        const SizedBox(height: 8),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 170),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              children: [
+                                for (final vItem in voteRequestedItems)
+                                  Builder(
+                                    builder: (context) {
+                                      final targetId = vItem.voteTargetUserId;
+                                      final targetName = targetId != null
+                                          ? state
+                                              .userById(targetId)
+                                              .displayName
+                                          : null;
+                                      final targetVote = targetId != null
+                                          ? vItem.voteBy(targetId)
+                                          : null;
+                                      final statusText = targetName == null
+                                          ? null
+                                          : (targetVote == 'up'
+                                              ? '👍 Validé par $targetName'
+                                              : (targetVote == 'down'
+                                                  ? '👎 Refusé par $targetName'
+                                                  : '⏳ Avis demandé à $targetName'));
+                                      return Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 6),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: InkWell(
+                                                onTap: () =>
+                                                    _openVoteRequestSheet(
+                                                  context,
+                                                  vItem,
+                                                ),
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      vItem.name,
+                                                      style: const TextStyle(
+                                                        fontSize: 13,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                    ),
+                                                    if (statusText != null)
+                                                      Text(
+                                                        statusText,
+                                                        style: TextStyle(
+                                                          fontSize: 10.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: targetVote ==
+                                                                  'up'
+                                                              ? AppColors
+                                                                  .primary
+                                                              : (targetVote ==
+                                                                      'down'
+                                                                  ? AppColors
+                                                                      .danger
+                                                                  : cs.onSurface
+                                                                      .withValues(
+                                                                      alpha:
+                                                                          0.65,
+                                                                    )),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
-                                        ],
-                                      ),
-                                    ),
+                                            const SizedBox(width: 6),
+                                            _VoteChip(
+                                              isUp: true,
+                                              count: vItem.thumbsUpCount,
+                                              selected: vItem.voteBy(state
+                                                      .snapshot
+                                                      .currentUserId) ==
+                                                  'up',
+                                              onTap: () => controller
+                                                  .voteOnItem(vItem.id, 'up'),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            _VoteChip(
+                                              isUp: false,
+                                              count: vItem.thumbsDownCount,
+                                              selected: vItem.voteBy(state
+                                                      .snapshot
+                                                      .currentUserId) ==
+                                                  'down',
+                                              onTap: () => controller
+                                                  .voteOnItem(vItem.id, 'down'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
                                   ),
-                                  const SizedBox(width: 6),
-                                  _VoteChip(
-                                    isUp: true,
-                                    count: vItem.thumbsUpCount,
-                                    selected:
-                                        vItem.voteBy(state.snapshot.currentUserId) == 'up',
-                                    onTap: () => controller.voteOnItem(vItem.id, 'up'),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  _VoteChip(
-                                    isUp: false,
-                                    count: vItem.thumbsDownCount,
-                                    selected:
-                                        vItem.voteBy(state.snapshot.currentUserId) == 'down',
-                                    onTap: () => controller.voteOnItem(vItem.id, 'down'),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
+                              ],
+                            ),
+                          ),
                         ),
+                      ],
                     ],
                   ),
                 ),
@@ -2420,8 +2597,8 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      enableDrag: false,
-      showDragHandle: false,
+      enableDrag: true,
+      showDragHandle: true,
       builder: (_) => ArticleCreatorSheet(
         initialName: initialName,
         isEventContext: widget.isEventContext,
@@ -2515,9 +2692,9 @@ class _QuickAddSheetState extends ConsumerState<_QuickAddSheet> {
                       label: const Text('Créer'),
                     ),
                     IconButton(
-                      tooltip: 'Fermer',
+                      tooltip: 'Baisser / Fermer',
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 26),
                     ),
                   ],
                 ),
@@ -2989,6 +3166,11 @@ class _CartSheet extends ConsumerWidget {
                   },
                   child: const Text('Tout remettre'),
                 ),
+              IconButton(
+                tooltip: 'Baisser / Fermer',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 26),
+              ),
             ],
           ),
           const SizedBox(height: 8),

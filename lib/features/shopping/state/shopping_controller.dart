@@ -911,6 +911,52 @@ class ShoppingController extends Notifier<ShoppingState> {
     }
   }
 
+  /// Valide d'un seul geste tous les articles « À valider » de la liste active.
+  void approveAllPendingItems() {
+    final activeList = state.activeList;
+    if (activeList == null || !state.canCurrentUserApprove) return;
+    final now = DateTime.now();
+    final updatedItems = <ShoppingListItem>[];
+    final items = state.snapshot.items.map((item) {
+      if (item.listId == activeList.id && item.isPending) {
+        final next = item.copyWith(
+          approvalStatus: ItemApprovalStatus.approved,
+          approvedByUserId: state.snapshot.currentUserId,
+          approvedAt: now,
+        );
+        updatedItems.add(next);
+        return next;
+      }
+      return item;
+    }).toList();
+    if (updatedItems.isEmpty) return;
+
+    final count = updatedItems.length;
+    final notif = _buildNotification(
+      type: 'item_approved',
+      title:
+          '${state.currentUser.displayName} a validé $count article${count > 1 ? 's' : ''}',
+      body: activeList.name,
+      listId: activeList.id,
+    );
+    unawaited(AppHaptics.success());
+    _commit(
+      state.snapshot.copyWith(
+        items: items,
+        notifications: [notif, ...state.snapshot.notifications],
+      ),
+      syncEvent: '$count article${count > 1 ? 's' : ''} validé${count > 1 ? 's' : ''}',
+    );
+    if (_cloud != null) {
+      unawaited(() async {
+        for (final it in updatedItems) {
+          await _cloud!.upsertItem(it);
+        }
+        await _cloud!.insertNotification(notif);
+      }());
+    }
+  }
+
   void rejectItem(String itemId) {
     final items = [...state.snapshot.items];
     final idx = items.indexWhere((i) => i.id == itemId);
