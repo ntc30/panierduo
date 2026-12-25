@@ -1,6 +1,6 @@
 # SmartPanier — Documentation Technique & Guide de Reprise (IA / Dev)
 
-> **Dernière mise à jour :** 24 décembre 2026 (Nettoyage auto du jeton FCM au `signOut()` pour éviter tout conflit multi-compte ; `FLUTTER_NOTIFICATION_CLICK` Android + sync à froid ; demandes d’avis ciblées masquées dès réponse et sans auto-affichage pour la personne ciblée ; correctif RLS `upsert` live)  
+> **Dernière mise à jour :** 25 décembre 2026 (`android:allowBackup="false"` ajouté dans `AndroidManifest.xml`, étape `flutter analyze` + `flutter test` ajoutée dans `.github/workflows/android-apk.yml` ; 15/15 tests passés, 0 erreur / 0 warning)  
 > **Application :** SmartPanier (liste de courses collaborative temps réel, hors-ligne, freemium)  
 > **Codebase :** Flutter unique (Web PWA · Android APK · iOS PWA) + Supabase (PostgreSQL · Auth · Realtime · Edge Functions)
 
@@ -306,7 +306,7 @@ d:\PROGRAMMATION\Courses\
 
 > Toujours passer **`--no-version-check`** à `flutter` sur cette machine (évite un blocage réseau).
 
-### Lancer les tests (14/14)
+### Lancer les tests (15/15)
 ```powershell
 flutter --no-version-check test
 ```
